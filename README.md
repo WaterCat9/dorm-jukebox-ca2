@@ -6,6 +6,7 @@ Kotlin 服务端、命令行客户端和自动化交付流程的 CA2 团队项�
 
 项目处于需求与接口设计阶段。15 项初始任务已进入 GitHub Issues，按成员、领域、状态和里程碑分类。
 
+- [进度总览](https://github.com/WaterCat9/dorm-jukebox-ca2/issues/17)
 - [任务列表](https://github.com/WaterCat9/dorm-jukebox-ca2/issues)
 - [里程碑](https://github.com/WaterCat9/dorm-jukebox-ca2/milestones)
 - [接口契约草案](docs/api-contract.md)
