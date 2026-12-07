@@ -1,10 +1,10 @@
-# REST API 契约草案
+# REST API contract draft
 
-状态：待 Issue [#2](https://github.com/WaterCat9/dorm-jukebox-ca2/issues/2) 完成三人确认。确认后，本文件中的路径、字段、状态码和错误结构才视为冻结。
+Status: Awaiting agreement from all three members in Issue [#2](https://github.com/WaterCat9/dorm-jukebox-ca2/issues/2). The paths, fields, status codes, and error schema remain draft until that confirmation is recorded.
 
-## 通用模型
+## Shared models
 
-点歌状态：
+Song request status:
 
 ```text
 PENDING
@@ -13,7 +13,7 @@ PLAYED
 REMOVED
 ```
 
-错误响应：
+Error response:
 
 ```json
 {
@@ -25,9 +25,9 @@ REMOVED
 }
 ```
 
-`details` 可选。`message` 面向开发和排查，CLI 根据 `code` 决定用户提示。
+`details` is optional. `message` supports development and diagnostics, while the CLI uses `code` to select the user-facing message.
 
-## 新增点歌
+## Create a song request
 
 ```http
 POST /api/requests
@@ -36,12 +36,12 @@ Content-Type: application/json
 
 ```json
 {
-  "nickname": "小林",
-  "songTitle": "晴天"
+  "nickname": "Lin",
+  "songTitle": "Sunny Day"
 }
 ```
 
-成功响应：
+Success:
 
 ```http
 201 Created
@@ -50,64 +50,64 @@ Content-Type: application/json
 ```json
 {
   "id": "req-001",
-  "nickname": "小林",
-  "songTitle": "晴天",
+  "nickname": "Lin",
+  "songTitle": "Sunny Day",
   "status": "PENDING",
   "requestOrder": 1,
   "createdAt": "2026-12-07T10:30:00Z"
 }
 ```
 
-约束：
+Constraints:
 
-- `nickname` 去除首尾空白后不能为空，最长 30 个字符
-- `songTitle` 去除首尾空白后不能为空，最长 100 个字符
-- `requestOrder` 由服务端生成，范围 `1..9999`
-- `id` 由服务端生成，客户端不得提交
+- `nickname` is required after trimming and must not exceed 30 characters
+- `songTitle` is required after trimming and must not exceed 100 characters
+- The service generates `requestOrder` in the range `1..9999`
+- The service generates `id`; clients must not submit it
 
-## 撤回点歌
+## Cancel a song request
 
 ```http
 DELETE /api/requests/{id}
 ```
 
-只有 `PENDING` 请求可以撤回。
+Only a request in `PENDING` state may be cancelled.
 
 ```http
 204 No Content
 ```
 
-失败条件：
+Failure conditions:
 
-- 请求不存在：`404 REQUEST_NOT_FOUND`
-- 已经播放或撤回：`409 INVALID_STATE_TRANSITION`
+- Request not found: `404 REQUEST_NOT_FOUND`
+- Already playing or cancelled: `409 INVALID_STATE_TRANSITION`
 
-## 查看队列
+## View the queue
 
-由 B 实现，契约在 Issue #8 中确认。
+Implemented by B and confirmed in Issue #8.
 
 ```http
 GET /api/queue
 ```
 
-响应必须按下一首到最后一首的顺序列出 `PENDING` 歌曲，不改变轮播状态。
+The response lists `PENDING` songs from the next song to the final song. A query must not change rotation state.
 
-## 切到下一首
+## Advance to the next song
 
-由 B 实现，契约在 Issue #8 中确认。
+Implemented by B and confirmed in Issue #8.
 
 ```http
 POST /api/queue/next
 ```
 
-空队列返回 `409 QUEUE_EMPTY`。成功切歌必须原子地更新当前歌曲、已播放状态和轮播进度。
+An empty queue returns `409 QUEUE_EMPTY`. A successful transition atomically updates the current song, played status, and rotation progress.
 
-## 错误代码
+## Error codes
 
-| HTTP 状态 | code | 场景 |
+| HTTP status | Code | Scenario |
 | --- | --- | --- |
-| 400 | `VALIDATION_ERROR` | 字段缺失、空白或超出限制 |
-| 404 | `REQUEST_NOT_FOUND` | 请求 ID 不存在 |
-| 409 | `INVALID_STATE_TRANSITION` | 撤回已播放或已撤回歌曲 |
-| 409 | `QUEUE_EMPTY` | 没有可播放歌曲 |
-| 503 | `SERVICE_UNAVAILABLE` | 客户端无法连接服务 |
+| 400 | `VALIDATION_ERROR` | A field is absent, blank, or beyond its limit |
+| 404 | `REQUEST_NOT_FOUND` | The request ID does not exist |
+| 409 | `INVALID_STATE_TRANSITION` | The client attempts to cancel a played or cancelled request |
+| 409 | `QUEUE_EMPTY` | No song is available to play |
+| 503 | `SERVICE_UNAVAILABLE` | The client cannot connect to the service |

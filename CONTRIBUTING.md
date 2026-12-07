@@ -1,24 +1,24 @@
-# 团队协作流程
+# Team collaboration workflow
 
-GitHub 是任务、代码、决定和进度的事实来源。聊天工具用于提醒，结论需要回到 Issue 或 Pull Request。
+GitHub is the source of truth for tasks, code, decisions, and progress. Chat applications are used for reminders; conclusions must be recorded in an Issue or Pull Request.
 
-## Issue
+## Issues
 
-每项工作先有 Issue。Issue 必须写清负责人、目标、验收条件和所属里程碑。
+Every piece of work starts with an Issue. Each Issue must identify an owner, a goal, acceptance criteria, and a milestone.
 
-状态通过标签维护：
+Maintain status with labels:
 
-- `status:todo`：尚未开始
-- `status:in-progress`：正在处理
-- `status:in-review`：Pull Request 等待评审
-- `status:blocked`：存在明确阻塞
-- `status:done`：已经合并并完成验收
+- `status:todo`: Not started
+- `status:in-progress`: In progress
+- `status:in-review`: Pull Request awaiting review
+- `status:blocked`: A specific blocker prevents progress
+- `status:done`: Merged and accepted
 
-一项任务只指定一个主要负责人。需要多人协作时，在 Issue 中列出配合范围，不设置多个模糊负责人。
+Each task has one primary owner. When several members need to collaborate, list the supporting scope in the Issue instead of assigning several vague owners.
 
-## 分支
+## Branches
 
-从最新 `main` 创建短生命周期分支：
+Create a short-lived branch from the latest `main`:
 
 ```powershell
 git switch main
@@ -26,7 +26,7 @@ git pull --ff-only
 git switch -c feat/a-song-request-api
 ```
 
-命名约定：
+Naming conventions:
 
 ```text
 feat/a-song-request-api
@@ -38,68 +38,68 @@ docs/api-contract
 fix/queue-empty-state
 ```
 
-## Pull Request
+## Pull Requests
 
-PR 描述至少包含：
+Every PR description must contain:
 
 ```markdown
-## 变更
-说明实现了什么。
+## Change
+Describe what was implemented.
 
-## 验证
-列出执行过的构建、测试和分析命令。
+## Verification
+List the build, test, and analysis commands that were run.
 
-## 风险
-说明状态码、数据库结构或共享模型是否发生变化。
+## Risk
+State whether status codes, the database schema, or shared models changed.
 
 Closes #3
 ```
 
-进入评审前运行统一检查：
+Run the shared check before requesting review:
 
 ```powershell
 ./gradlew build
 ```
 
-PR 合并条件：
+A PR may be merged only when:
 
-- 至少一名其他成员批准
-- CI 质量门禁通过
-- 所有评审对话已解决
-- 分支已同步最新 `main`
-- 使用 Squash Merge，提交信息说明用户可观察到的变化
+- At least one other member has approved it
+- The CI quality gate has passed
+- All review conversations have been resolved
+- The branch has been synchronised with `main`
+- Squash Merge is used, and the commit message describes the user-visible change
 
-## 接口变更
+## API changes
 
-接口路径、字段、状态码和错误格式由 A 维护，B、C 必须在变更 Issue 中确认。不得只修改代码而遗漏 `docs/api-contract.md`。
+A maintains the API paths, fields, status codes, and error format. B and C must confirm breaking changes in the relevant Issue. Update `docs/api-contract.md` in the same change; do not modify code and leave the contract stale.
 
-## 进度同步
+## Progress updates
 
-每天更新 Issue 或 Draft PR，不依赖口头同步。
+Update an Issue or Draft PR daily. Do not rely on verbal status reports.
 
-- 开始任务：添加 `status:in-progress`，移除 `status:todo`
-- 提交 Draft PR：添加 `status:in-review`
-- 发现问题：补充复现命令、错误日志和需要的协助
-- 合并完成：关闭 Issue，添加 `status:done`
-- 每周：在对应 Issue 评论中记录完成项、决定、阻塞和下周安排
+- Start work: add `status:in-progress` and remove `status:todo`
+- Open a Draft PR: add `status:in-review`
+- Discover a problem: include reproduction steps, error output, and the required assistance
+- Complete and merge work: close the Issue and add `status:done`
+- Every week: record completed work, decisions, blockers, and next steps in a comment
 
-## 里程碑
+## Milestones
 
 ```text
-M1 API 契约冻结
-M2 服务与持久化
-M3 队列与 CLI 集成
-M4 CI/CD 质量门禁
-M5 版本化发布与报告
+M1 Freeze API contract
+M2 Service and persistence
+M3 Queue and CLI integration
+M4 CI/CD quality gate
+M5 Versioned release and report
 ```
 
-当前关键路径是 M1。接口未冻结前，B 使用测试数据实现算法，C 按契约样例实现 CLI，避免等待服务端全部完成。
+M1 is the current critical path. Until the contract is frozen, B can implement the algorithm with test data and C can use the contract examples to build the CLI. Neither member needs to wait for the complete service implementation.
 
-## 提交检查
+## Submission checks
 
-以下内容不得进入仓库：
+The repository must not contain:
 
-- SQLite 数据库文件
-- `build/`、`.gradle/` 和 IDE 本机配置
-- API 密钥、访问令牌和 `.env`
-- 构建产物、PDF 临时渲染文件和下载包
+- SQLite database files
+- `build/`, `.gradle/`, or local IDE configuration
+- API keys, access tokens, or `.env` files
+- Build outputs, temporary PDF render files, or downloaded packages

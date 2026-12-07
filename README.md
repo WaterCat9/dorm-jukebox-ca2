@@ -1,50 +1,51 @@
-# 宿舍点歌台
+# Dorm Jukebox
 
-Kotlin 服务端、命令行客户端和自动化交付流程的 CA2 团队项目。首版只管理歌名、点歌人和播放顺序，核心是公平轮播。
+A CA2 team project built around a Kotlin service, a command-line client, and an automated delivery pipeline. The first release manages song titles, requester names, and play order. Fair rotation is the core domain rule.
 
-## 当前状态
+## Current status
 
-项目处于需求与接口设计阶段。15 项初始任务已进入 GitHub Issues，按成员、领域、状态和里程碑分类。
+The project is in the requirements and API design phase. Fifteen initial tasks are tracked in GitHub Issues by owner, area, status, and milestone.
 
-- [项目看板](https://github.com/users/WaterCat9/projects/1)
-- [进度总览](https://github.com/WaterCat9/dorm-jukebox-ca2/issues/17)
-- [任务列表](https://github.com/WaterCat9/dorm-jukebox-ca2/issues)
-- [里程碑](https://github.com/WaterCat9/dorm-jukebox-ca2/milestones)
-- [接口契约草案](docs/api-contract.md)
-- [协作流程](CONTRIBUTING.md)
+- [Project board](https://github.com/WaterCat9/projects/1)
+- [Progress overview](https://github.com/WaterCat9/dorm-jukebox-ca2/issues/17)
+- [Issue tracker](https://github.com/WaterCat9/dorm-jukebox-ca2/issues)
+- [Milestones](https://github.com/WaterCat9/dorm-jukebox-ca2/milestones)
+- [Draft API contract](docs/api-contract.md)
+- [Contributing workflow](CONTRIBUTING.md)
 
-## 团队分工
+## Team responsibilities
 
-| 成员 | 负责范围 |
+| Member | Scope |
 | --- | --- |
-| A | REST 服务、点歌与撤歌 API、SQLite、API 契约、持久化测试、仓库治理 |
-| B | 公平轮播算法、队列查询与切歌接口、性能测量与优化 |
-| C | Kotlin CLI、集成测试、CI/CD、质量门禁、标签发布 |
+| A | REST service, song request and cancellation APIs, SQLite persistence, API contract, persistence tests, repository governance |
+| B | Fair rotation algorithm, queue query and next-song APIs, performance measurement and optimisation |
+| C | Kotlin CLI, integration tests, CI/CD, quality gate, tagged releases |
 
-报告、联调和现场演示由三人共同完成。
+All three members contribute to integration, the final report, and the live demonstration.
 
-## 首版范围
+## First-release scope
 
-- 室友使用昵称点歌
-- 查看待播放队列
-- 撤回尚未播放的歌曲
-- 使用 `next` 模拟一首歌播放结束
-- 每人每轮播放一首，同一人的歌曲保持提交顺序
-- 服务重启后保留队列与轮播进度
+- Request a song by using a nickname
+- View the pending queue
+- Cancel a request that has not started playing
+- Use the `next` command to simulate the end of a song
+- Play one song per person in each rotation round
+- Preserve each person's request order
+- Restore the queue and rotation progress after a service restart
 
-公平轮播示例：小林提交 `林1、林2、林3`，小周随后提交 `周1、周2`，播放顺序为：
+Fair rotation example: Lin requests `Lin 1`, `Lin 2`, and `Lin 3`; Zhou then requests `Zhou 1` and `Zhou 2`. The play order is:
 
 ```text
-林1 → 周1 → 林2 → 周2 → 林3
+Lin 1 -> Zhou 1 -> Lin 2 -> Zhou 2 -> Lin 3
 ```
 
-## 技术方向
+## Technology direction
 
-技术选型以接口契约确认后的团队决定为准。当前方案使用 Kotlin、Ktor、SQLite 和 Gradle Wrapper。CLI 与 REST 服务共享请求、响应和错误模型。
+The final technology choice depends on the team decision recorded in the API contract. The current proposal uses Kotlin, Ktor, SQLite, and the Gradle Wrapper. The CLI and REST service share request, response, and error models.
 
-## 参与开发
+## Development
 
-开始任务前阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。所有功能通过 Issue、功能分支、Pull Request 和评审进入 `main`。
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before starting a task. All changes reach `main` through an Issue, a feature branch, a Pull Request, and review.
 
 ```powershell
 git clone git@github.com:WaterCat9/dorm-jukebox-ca2.git
