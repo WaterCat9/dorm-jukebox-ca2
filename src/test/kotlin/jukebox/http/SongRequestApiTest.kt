@@ -11,10 +11,13 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.server.testing.testApplication
 import jukebox.persistence.SongRequestStatus
+import jukebox.persistence.SongRequestStore
 import jukebox.persistence.SqliteSongRequestRepository
 import java.nio.file.Files
+import java.sql.SQLException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
@@ -22,7 +25,6 @@ import kotlinx.serialization.json.Json
 class SongRequestApiTest {
     private val json = Json {
         ignoreUnknownKeys = true
-        explicitNulls = false
     }
 
     @Test
@@ -37,7 +39,9 @@ class SongRequestApiTest {
                 }
 
                 assertEquals(HttpStatusCode.Created, response.status)
-                val created = json.decodeFromString<SongRequestResponse>(response.bodyAsText())
+                val responseBody = response.bodyAsText()
+                assertTrue(responseBody.contains("\"playedOrder\":null"))
+                val created = json.decodeFromString<SongRequestResponse>(responseBody)
                 assertEquals("Lin", created.nickname)
                 assertEquals("Sunny Day", created.songTitle)
                 assertEquals("PENDING", created.status)
@@ -78,6 +82,38 @@ class SongRequestApiTest {
                     longTitle.bodyAsText(),
                 )
                 assertEquals("songTitle", titleError.details?.get("field"))
+            }
+        }
+    }
+
+    @Test
+    fun `validates missing fields types boundaries and unknown client fields`() {
+        withDatabase { repository ->
+            testApplication {
+                application { configureSongRequestApi(repository) }
+
+                val invalidBodies = listOf(
+                    """{"songTitle":"Sunny Day"}""",
+                    """{"nickname":42,"songTitle":"Sunny Day"}""",
+                    """{"nickname":"${"x".repeat(31)}","songTitle":"Sunny Day"}""",
+                    """{"nickname":"Lin","songTitle":"Sunny Day","id":"forged"}""",
+                    """{"nickname":"Lin","songTitle":"Sunny Day","status":"PLAYED"}""",
+                )
+                invalidBodies.forEach { body ->
+                    val response = client.post("/api/requests") {
+                        contentType(ContentType.Application.Json)
+                        setBody(body)
+                    }
+                    assertEquals(HttpStatusCode.BadRequest, response.status, body)
+                }
+
+                val boundary = client.post("/api/requests") {
+                    contentType(ContentType.Application.Json)
+                    setBody(
+                        """{"nickname":"${"n".repeat(30)}","songTitle":"${"s".repeat(100)}"}""",
+                    )
+                }
+                assertEquals(HttpStatusCode.Created, boundary.status)
             }
         }
     }
@@ -164,6 +200,39 @@ class SongRequestApiTest {
         }
     }
 
+    @Test
+    fun `maps storage and unexpected failures without leaking details`() {
+        val databaseFailure = SQLException("private database details")
+        testApplication {
+            application { configureSongRequestApi(ThrowingStore(databaseFailure)) }
+            val createFailure = client.post("/api/requests") {
+                contentType(ContentType.Application.Json)
+                setBody("""{"nickname":"Lin","songTitle":"Sunny Day"}""")
+            }
+            assertEquals(HttpStatusCode.ServiceUnavailable, createFailure.status)
+            val createBody = createFailure.bodyAsText()
+            assertTrue(createBody.contains("SERVICE_UNAVAILABLE"))
+            assertFalse(createBody.contains("private database details"))
+
+            val cancelFailure = client.delete("/api/requests/req-1")
+            assertEquals(HttpStatusCode.ServiceUnavailable, cancelFailure.status)
+        }
+
+        testApplication {
+            application {
+                configureSongRequestApi(ThrowingStore(IllegalStateException("private internals")))
+            }
+            val response = client.post("/api/requests") {
+                contentType(ContentType.Application.Json)
+                setBody("""{"nickname":"Lin","songTitle":"Sunny Day"}""")
+            }
+            assertEquals(HttpStatusCode.InternalServerError, response.status)
+            val body = response.bodyAsText()
+            assertTrue(body.contains("INTERNAL_ERROR"))
+            assertFalse(body.contains("private internals"))
+        }
+    }
+
     private fun withDatabase(block: (SqliteSongRequestRepository) -> Unit) {
         val tempDirectory = Files.createTempDirectory("jukebox-http-test")
         try {
@@ -172,4 +241,9 @@ class SongRequestApiTest {
             tempDirectory.toFile().deleteRecursively()
         }
     }
+}
+
+private class ThrowingStore(private val failure: Exception) : SongRequestStore {
+    override fun create(nickname: String, songTitle: String) = throw failure
+    override fun cancel(requestId: String) = throw failure
 }

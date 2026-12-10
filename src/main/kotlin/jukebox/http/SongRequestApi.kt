@@ -4,6 +4,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.install
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
@@ -18,9 +19,11 @@ import io.ktor.server.routing.routing
 import jukebox.persistence.InvalidSongRequestStateException
 import jukebox.persistence.SongRequestRecord
 import jukebox.persistence.SongRequestNotFoundException
+import jukebox.persistence.SongRequestStore
 import jukebox.persistence.SqliteSongRequestRepository
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.sql.SQLException
 import java.nio.file.Path
 
 private const val MAX_NICKNAME_LENGTH = 30
@@ -51,12 +54,11 @@ data class ErrorResponse(
     val details: Map<String, String>? = null,
 )
 
-fun Application.configureSongRequestApi(repository: SqliteSongRequestRepository) {
+fun Application.configureSongRequestApi(repository: SongRequestStore) {
     install(ContentNegotiation) {
         json(
             Json {
-                ignoreUnknownKeys = true
-                explicitNulls = false
+                ignoreUnknownKeys = false
             },
         )
     }
@@ -77,7 +79,7 @@ fun main() {
     }.start(wait = true)
 }
 
-private fun Route.createSongRequest(repository: SqliteSongRequestRepository) {
+private fun Route.createSongRequest(repository: SongRequestStore) {
     post("/api/requests") {
         val request = runCatching { call.receive<CreateSongRequest>() }
             .getOrElse {
@@ -99,13 +101,17 @@ private fun Route.createSongRequest(repository: SqliteSongRequestRepository) {
             return@post
         }
 
-        val record = repository.create(nickname, songTitle)
+        val record = runCatching { repository.create(nickname, songTitle) }
+            .getOrElse { error ->
+                call.respondRepositoryFailure(error)
+                return@post
+            }
         call.response.header(HttpHeaders.Location, "/api/requests/${record.id}")
         call.respond(HttpStatusCode.Created, record.toResponse())
     }
 }
 
-private fun Route.cancelSongRequest(repository: SqliteSongRequestRepository) {
+private fun Route.cancelSongRequest(repository: SongRequestStore) {
     delete("/api/requests/{id}") {
         val requestId = call.parameters["id"]
         if (requestId.isNullOrBlank()) {
@@ -120,23 +126,44 @@ private fun Route.cancelSongRequest(repository: SqliteSongRequestRepository) {
             return@delete
         }
 
-        try {
-            repository.cancel(requestId)
-            call.respond(HttpStatusCode.NoContent)
-        } catch (_: SongRequestNotFoundException) {
-            call.respond(
+        val failure = runCatching { repository.cancel(requestId) }.exceptionOrNull()
+        when (failure) {
+            null -> call.respond(HttpStatusCode.NoContent)
+            is SongRequestNotFoundException -> call.respond(
                 HttpStatusCode.NotFound,
                 ErrorResponse("REQUEST_NOT_FOUND", "Song request not found"),
             )
-        } catch (error: InvalidSongRequestStateException) {
-            call.respond(
+
+            is InvalidSongRequestStateException -> call.respond(
                 HttpStatusCode.Conflict,
                 ErrorResponse(
                     code = "INVALID_STATE_TRANSITION",
-                    message = error.message ?: "Request cannot be cancelled",
+                    message = failure.message ?: "Request cannot be cancelled",
                 ),
             )
+
+            else -> call.respondRepositoryFailure(failure)
         }
+    }
+}
+
+private suspend fun ApplicationCall.respondRepositoryFailure(error: Throwable) {
+    if (error is SQLException) {
+        respond(
+            HttpStatusCode.ServiceUnavailable,
+            ErrorResponse(
+                code = "SERVICE_UNAVAILABLE",
+                message = "The request store is temporarily unavailable",
+            ),
+        )
+    } else {
+        respond(
+            HttpStatusCode.InternalServerError,
+            ErrorResponse(
+                code = "INTERNAL_ERROR",
+                message = "An unexpected error occurred",
+            ),
+        )
     }
 }
 
