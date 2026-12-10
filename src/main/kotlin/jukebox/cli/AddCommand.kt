@@ -2,7 +2,7 @@ package jukebox.cli
 
 fun runAdd(
     args: List<String>,
-    addSong: (String, String) -> Unit,
+    addSong: (String, String) -> String,
     output: (String) -> Unit = ::println,
     errorOutput: (String) -> Unit = { System.err.println(it) }
 ): Int {
@@ -14,7 +14,8 @@ fun runAdd(
         return 2
     }
 
-    addSong(nickname, songTitle)
+    val requestId = addSong(nickname, songTitle)
     output("Added \"$songTitle\" for $nickname.")
+    output("Request ID: $requestId")
     return 0
 }

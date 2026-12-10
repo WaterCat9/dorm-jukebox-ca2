@@ -27,7 +27,7 @@ The project uses Shadow 9.2.2 because that line supports Gradle 8.14 and Java 17
 
 ## Publishing a version
 
-First complete the functional acceptance criteria, merge and review the release workflow on main, and update docs/release-running.md to describe the functionality of the intended release. Currently the executable still uses UnavailableCliService; do not describe it as a complete jukebox release. Stable tags should follow successful CLI/service integration.
+First complete the functional acceptance criteria, merge and review the release workflow on main, and update docs/release-running.md to describe the functionality of the intended release. The executable now uses the HTTP adapter and supports the current real service's add/remove routes. Queue/next routes and complete real-service acceptance remain pending; do not describe this snapshot as a complete jukebox release. Stable tags should follow successful CLI/service integration.
 
 The maintainer chooses a new unused version, checks out the intended main commit, creates an annotated tag, and pushes only that tag. Pushing the tag is the publishing action; merging the workflow or running workflow_dispatch does not publish a release. This implementation work does not create or push any tag.
 
