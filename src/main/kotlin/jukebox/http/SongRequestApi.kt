@@ -11,6 +11,7 @@ import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.request.receive
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
+import io.ktor.server.routing.Route
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
@@ -21,6 +22,10 @@ import jukebox.persistence.SqliteSongRequestRepository
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.nio.file.Path
+
+private const val MAX_NICKNAME_LENGTH = 30
+private const val MAX_SONG_TITLE_LENGTH = 100
+private const val DEFAULT_PORT = 8080
 
 @Serializable
 data class CreateSongRequest(
@@ -57,99 +62,13 @@ fun Application.configureSongRequestApi(repository: SqliteSongRequestRepository)
     }
 
     routing {
-        post("/api/requests") {
-            val request = runCatching { call.receive<CreateSongRequest>() }
-                .getOrElse {
-                    call.respond(
-                        HttpStatusCode.BadRequest,
-                        ErrorResponse(
-                            code = "VALIDATION_ERROR",
-                            message = "Request body must contain valid JSON",
-                        ),
-                    )
-                    return@post
-                }
-
-            val nickname = request.nickname.orEmpty().trim()
-            val songTitle = request.songTitle.orEmpty().trim()
-            val validationError = when {
-                nickname.isBlank() -> ErrorResponse(
-                    code = "VALIDATION_ERROR",
-                    message = "Nickname must not be blank",
-                    details = mapOf("field" to "nickname"),
-                )
-
-                nickname.length > 30 -> ErrorResponse(
-                    code = "VALIDATION_ERROR",
-                    message = "Nickname must not exceed 30 characters",
-                    details = mapOf("field" to "nickname"),
-                )
-
-                songTitle.isBlank() -> ErrorResponse(
-                    code = "VALIDATION_ERROR",
-                    message = "Song title must not be blank",
-                    details = mapOf("field" to "songTitle"),
-                )
-
-                songTitle.length > 100 -> ErrorResponse(
-                    code = "VALIDATION_ERROR",
-                    message = "Song title must not exceed 100 characters",
-                    details = mapOf("field" to "songTitle"),
-                )
-
-                else -> null
-            }
-
-            if (validationError != null) {
-                call.respond(HttpStatusCode.BadRequest, validationError)
-                return@post
-            }
-
-            val record = repository.create(nickname, songTitle)
-            call.response.header(HttpHeaders.Location, "/api/requests/${record.id}")
-            call.respond(HttpStatusCode.Created, record.toResponse())
-        }
-
-        delete("/api/requests/{id}") {
-            val requestId = call.parameters["id"]
-            if (requestId.isNullOrBlank()) {
-                call.respond(
-                    HttpStatusCode.BadRequest,
-                    ErrorResponse(
-                        code = "VALIDATION_ERROR",
-                        message = "Request ID must not be blank",
-                        details = mapOf("field" to "id"),
-                    ),
-                )
-                return@delete
-            }
-
-            try {
-                repository.cancel(requestId)
-                call.respond(HttpStatusCode.NoContent)
-            } catch (_: SongRequestNotFoundException) {
-                call.respond(
-                    HttpStatusCode.NotFound,
-                    ErrorResponse(
-                        code = "REQUEST_NOT_FOUND",
-                        message = "Song request not found",
-                    ),
-                )
-            } catch (error: InvalidSongRequestStateException) {
-                call.respond(
-                    HttpStatusCode.Conflict,
-                    ErrorResponse(
-                        code = "INVALID_STATE_TRANSITION",
-                        message = error.message ?: "Request cannot be cancelled",
-                    ),
-                )
-            }
-        }
+        createSongRequest(repository)
+        cancelSongRequest(repository)
     }
 }
 
 fun main() {
-    val port = System.getenv("PORT")?.toIntOrNull() ?: 8080
+    val port = System.getenv("PORT")?.toIntOrNull() ?: DEFAULT_PORT
     val databasePath = Path.of(System.getenv("JUKEBOX_DB") ?: "data/jukebox.db")
     val repository = SqliteSongRequestRepository(databasePath)
 
@@ -157,6 +76,93 @@ fun main() {
         configureSongRequestApi(repository)
     }.start(wait = true)
 }
+
+private fun Route.createSongRequest(repository: SqliteSongRequestRepository) {
+    post("/api/requests") {
+        val request = runCatching { call.receive<CreateSongRequest>() }
+            .getOrElse {
+                call.respond(
+                    HttpStatusCode.BadRequest,
+                    ErrorResponse(
+                        code = "VALIDATION_ERROR",
+                        message = "Request body must contain valid JSON",
+                    ),
+                )
+                return@post
+            }
+
+        val nickname = request.nickname.orEmpty().trim()
+        val songTitle = request.songTitle.orEmpty().trim()
+        val validationError = validateCreateRequest(nickname, songTitle)
+        if (validationError != null) {
+            call.respond(HttpStatusCode.BadRequest, validationError)
+            return@post
+        }
+
+        val record = repository.create(nickname, songTitle)
+        call.response.header(HttpHeaders.Location, "/api/requests/${record.id}")
+        call.respond(HttpStatusCode.Created, record.toResponse())
+    }
+}
+
+private fun Route.cancelSongRequest(repository: SqliteSongRequestRepository) {
+    delete("/api/requests/{id}") {
+        val requestId = call.parameters["id"]
+        if (requestId.isNullOrBlank()) {
+            call.respond(
+                HttpStatusCode.BadRequest,
+                ErrorResponse(
+                    code = "VALIDATION_ERROR",
+                    message = "Request ID must not be blank",
+                    details = mapOf("field" to "id"),
+                ),
+            )
+            return@delete
+        }
+
+        try {
+            repository.cancel(requestId)
+            call.respond(HttpStatusCode.NoContent)
+        } catch (_: SongRequestNotFoundException) {
+            call.respond(
+                HttpStatusCode.NotFound,
+                ErrorResponse("REQUEST_NOT_FOUND", "Song request not found"),
+            )
+        } catch (error: InvalidSongRequestStateException) {
+            call.respond(
+                HttpStatusCode.Conflict,
+                ErrorResponse(
+                    code = "INVALID_STATE_TRANSITION",
+                    message = error.message ?: "Request cannot be cancelled",
+                ),
+            )
+        }
+    }
+}
+
+private fun validateCreateRequest(nickname: String, songTitle: String): ErrorResponse? {
+    return when {
+        nickname.isBlank() -> validationError("nickname", "Nickname must not be blank")
+        nickname.length > MAX_NICKNAME_LENGTH -> validationError(
+            "nickname",
+            "Nickname must not exceed $MAX_NICKNAME_LENGTH characters",
+        )
+
+        songTitle.isBlank() -> validationError("songTitle", "Song title must not be blank")
+        songTitle.length > MAX_SONG_TITLE_LENGTH -> validationError(
+            "songTitle",
+            "Song title must not exceed $MAX_SONG_TITLE_LENGTH characters",
+        )
+
+        else -> null
+    }
+}
+
+private fun validationError(field: String, message: String) = ErrorResponse(
+    code = "VALIDATION_ERROR",
+    message = message,
+    details = mapOf("field" to field),
+)
 
 private fun SongRequestRecord.toResponse() = SongRequestResponse(
     id = id,
