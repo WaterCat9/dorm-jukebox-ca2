@@ -55,3 +55,8 @@ cd dorm-jukebox-ca2
 git switch main
 git pull --ff-only
 ```
+
+## Demonstration and acceptance
+
+- [Demonstration runbook](docs/demo.md)
+- [Acceptance and evidence record](docs/acceptance.md)
