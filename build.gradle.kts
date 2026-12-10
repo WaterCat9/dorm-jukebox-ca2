@@ -1,4 +1,5 @@
 plugins {
+    application
     kotlin("jvm") version "2.2.20"
     id("io.gitlab.arturbosch.detekt") version "1.23.8"
 }
@@ -25,4 +26,9 @@ detekt {
     toolVersion = "1.23.8"
     buildUponDefaultConfig = true
     ignoreFailures = false
+}
+
+application {
+    mainClass.set("jukebox.cli.MainKt")
+    applicationName = "dorm-jukebox"
 }
