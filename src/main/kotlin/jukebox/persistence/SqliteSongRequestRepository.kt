@@ -46,10 +46,15 @@ class SongRequestNotFoundException(requestId: String) :
 
 class InvalidSongRequestStateException(message: String) : IllegalStateException(message)
 
+interface SongRequestStore {
+    fun create(nickname: String, songTitle: String): SongRequestRecord
+    fun cancel(requestId: String): SongRequestRecord
+}
+
 class SqliteSongRequestRepository(
     databasePath: Path,
     private val clock: Clock = Clock.systemUTC(),
-) {
+) : SongRequestStore {
     private val database = SqliteDatabase(databasePath)
 
     init {
@@ -57,7 +62,7 @@ class SqliteSongRequestRepository(
     }
 
     @Synchronized
-    fun create(nickname: String, songTitle: String): SongRequestRecord {
+    override fun create(nickname: String, songTitle: String): SongRequestRecord {
         val cleanNickname = nickname.trim()
         val cleanSongTitle = songTitle.trim()
 
@@ -164,7 +169,7 @@ class SqliteSongRequestRepository(
     }
 
     @Synchronized
-    fun cancel(requestId: String): SongRequestRecord = database.transaction { connection ->
+    override fun cancel(requestId: String): SongRequestRecord = database.transaction { connection ->
         val request = findById(connection, requestId)
             ?: throw SongRequestNotFoundException(requestId)
 
