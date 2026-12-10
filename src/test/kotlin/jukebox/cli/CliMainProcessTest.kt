@@ -4,8 +4,14 @@ import java.net.ServerSocket
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import jukebox.cli.http.LocalHttpServer
 import jukebox.cli.http.RealSongRequestServer
+import jukebox.cli.http.respond
+import jukebox.http.SongRequestResponse
 import jukebox.persistence.SongRequestStatus
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -72,6 +78,35 @@ class CliMainProcessTest {
             "CONFIGURATION_ERROR: JUKEBOX_URL must be an HTTP or HTTPS origin URL.",
             result.errors.trim(),
         )
+    }
+
+    @Test
+    fun nextProcessDistinguishesFinalCompletionFromQueueEmptyConflict() {
+        val completed = Json.encodeToString(
+            SongRequestResponse("req-1", "Lin", "Last Song", "PLAYED", 1, 1, "2026-12-10T00:00:00Z"),
+        )
+        val cases = listOf(
+            Triple(200, """{"completedRequest":$completed,"currentRequest":null,"upcoming":[]}""", 0),
+            Triple(409, """{"code":"QUEUE_EMPTY","message":"No songs"}""", 1),
+        )
+        for ((status, body, expectedExit) in cases) {
+            val calls = AtomicInteger()
+            LocalHttpServer {
+                calls.incrementAndGet()
+                it.respond(status, body)
+            }.use { server ->
+                val result = launch(listOf("next"), server.origin.toString())
+                assertEquals(expectedExit, result.exitCode)
+                assertEquals(1, calls.get())
+                if (expectedExit == 0) {
+                    assertEquals("Queue is empty.", result.output.trim())
+                    assertEquals("", result.errors)
+                } else {
+                    assertEquals("", result.output)
+                    assertEquals("QUEUE_EMPTY: The queue is empty.", result.errors.trim())
+                }
+            }
+        }
     }
 
     private fun launch(args: List<String>, origin: String = "http://127.0.0.1:1"): ProcessResult {

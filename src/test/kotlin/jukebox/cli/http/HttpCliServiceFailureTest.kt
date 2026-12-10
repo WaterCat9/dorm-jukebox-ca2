@@ -62,15 +62,14 @@ class HttpCliServiceFailureTest {
     }
 
     @Test
-    fun `queue empty only means success for next`() {
+    fun `queue empty conflict exits with domain failure for next and list`() {
         LocalHttpServer { it.respond(409, """{"code":"QUEUE_EMPTY","message":"Empty"}""") }.use { server ->
-            val service = HttpCliService(server.origin.toString())
-            val output = mutableListOf<String>()
-            val errors = mutableListOf<String>()
-            assertEquals(0, runCli(listOf("next"), service, output::add, errors::add))
-            assertEquals(listOf("Queue is empty."), output)
-            assertTrue(errors.isEmpty())
-            assertEquals(listOf("QUEUE_EMPTY: The queue is empty."), failure(listOf("list"), server.origin.toString()))
+            for (command in listOf("next", "list")) {
+                assertEquals(
+                    listOf("QUEUE_EMPTY: The queue is empty."),
+                    failure(listOf(command), server.origin.toString()),
+                )
+            }
         }
     }
 

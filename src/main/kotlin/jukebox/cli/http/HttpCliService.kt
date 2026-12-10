@@ -42,7 +42,6 @@ class HttpCliService(private val baseUrl: String = "http://127.0.0.1:8080") : Cl
 
     override fun nextSong(): QueueItem? {
         val response = transport.post("/api/queue/next")
-        if (response.statusCode() == CONFLICT && decodeError(response).code == "QUEUE_EMPTY") return null
         requireStatus(response, OK)
         return decode<NextSongResponse>(response.body()).currentRequest?.toQueueItem()
     }
@@ -66,6 +65,5 @@ class HttpCliService(private val baseUrl: String = "http://127.0.0.1:8080") : Cl
         const val OK = 200
         const val CREATED = 201
         const val NO_CONTENT = 204
-        const val CONFLICT = 409
     }
 }

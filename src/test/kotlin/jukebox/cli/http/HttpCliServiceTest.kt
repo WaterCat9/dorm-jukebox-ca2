@@ -3,12 +3,14 @@ package jukebox.cli.http
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import jukebox.cli.QueueItem
+import jukebox.cli.CliServiceException
 import jukebox.http.CreateSongRequest
 import jukebox.http.SongRequestResponse
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
 class HttpCliServiceTest {
@@ -69,13 +71,16 @@ class HttpCliServiceTest {
     }
 
     @Test
-    fun `completing last song and queue empty conflict both return null`() {
+    fun `final completion returns null but empty queue conflict is a domain error`() {
         LocalHttpServer {
             it.respond(200, """{"completedRequest":${songJson()},"currentRequest":null,"upcoming":[]}""")
         }.use { assertNull(HttpCliService(it.origin.toString()).nextSong()) }
         LocalHttpServer {
             it.respond(409, """{"code":"QUEUE_EMPTY","message":"No pending songs"}""")
-        }.use { assertNull(HttpCliService(it.origin.toString()).nextSong()) }
+        }.use { server ->
+            val error = assertFailsWith<CliServiceException> { HttpCliService(server.origin.toString()).nextSong() }
+            assertEquals("QUEUE_EMPTY", error.code)
+        }
     }
 
     @Test

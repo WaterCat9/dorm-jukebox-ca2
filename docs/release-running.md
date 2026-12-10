@@ -43,7 +43,7 @@ java -jar dorm-jukebox-@VERSION@.jar remove REQUEST_ID
 java -jar dorm-jukebox-@VERSION@.jar next
 ~~~
 
-Exit codes: 0 for success/help or a confirmed empty queue, 1 for service/domain/configuration errors, and 2 for invalid usage. Capture the process exit code with $LASTEXITCODE in PowerShell or $? in a POSIX shell.
+Exit codes: 0 for success/help, an empty list, or successful final-song completion; 1 for service/domain/configuration errors (including HTTP 409 QUEUE_EMPTY); and 2 for invalid usage. A 200 next response with currentRequest = null is successful final-song completion; HTTP 409 QUEUE_EMPTY reports a domain error on stderr. Capture the process exit code with $LASTEXITCODE in PowerShell or $? in a POSIX shell.
 
 ## Current functionality
 

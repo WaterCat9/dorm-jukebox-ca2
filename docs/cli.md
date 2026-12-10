@@ -50,13 +50,13 @@ List (`GET /api/queue`) and next (`POST /api/queue/next`) are wired against the 
 
 | Exit code | Meaning | Stream |
 | --- | --- | --- |
-| 0 | Successful command, help, or a confirmed empty queue | stdout |
+| 0 | Successful command/help, empty list, or successful final-song completion | stdout |
 | 1 | Service/domain/configuration error or invalid HTTP response | stderr |
 | 2 | Invalid CLI usage | stderr |
 
-List displays the upcoming requests in service order, excluding the current song. Next displays the new current request. A successful next response with no current request, or specifically `409 QUEUE_EMPTY`, prints `Queue is empty.` and exits 0.
+List displays the upcoming requests in service order, excluding the current song. Next displays the new current request. A `200` next response with `currentRequest: null` successfully completes the final song, prints `Queue is empty.`, and exits 0. A `409 QUEUE_EMPTY` response is a domain error: it prints `QUEUE_EMPTY: The queue is empty.` to stderr and exits 1. A successful empty list still exits 0.
 
-HTTP domain errors match both status and code. `VALIDATION_ERROR`, `REQUEST_NOT_FOUND`, `INVALID_STATE_TRANSITION`, `SERVICE_UNAVAILABLE`, and `INTERNAL_ERROR` produce fixed concise messages and exit 1. Network failures remain `SERVICE_UNAVAILABLE`. Malformed success bodies produce `INVALID_RESPONSE`; unknown statuses, mismatched codes, redirects, and non-JSON failures produce `HTTP_ERROR`. Server messages, HTML, and stack traces are not copied to terminal errors.
+HTTP domain errors match both status and code. `VALIDATION_ERROR`, `REQUEST_NOT_FOUND`, `INVALID_STATE_TRANSITION`, `QUEUE_EMPTY`, `SERVICE_UNAVAILABLE`, and `INTERNAL_ERROR` produce fixed concise messages and exit 1. Network failures remain `SERVICE_UNAVAILABLE`. Malformed success bodies produce `INVALID_RESPONSE`; unknown statuses, mismatched codes, redirects, and non-JSON failures produce `HTTP_ERROR`. Server messages, HTML, and stack traces are not copied to terminal errors.
 
 The client makes one service call per valid command and does not retry modifications. After an ambiguous next failure, inspect the queue before deciding whether to advance again. No automatic queue query or retry is performed.
 
