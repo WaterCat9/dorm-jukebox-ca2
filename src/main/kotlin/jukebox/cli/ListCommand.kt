@@ -1,9 +1,5 @@
 package jukebox.cli
 
-data class QueueItem(
-    val nickname: String,
-    val songTitle: String
-)
 
 fun runList(
     args: List<String>,
