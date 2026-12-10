@@ -78,7 +78,8 @@ try {
     if ($invalid.ExitCode -ne 2 -or $invalid.Output.Length -ne 0 -or $invalid.ErrorOutput -notmatch 'Usage:') {
         throw 'Release JAR failed its standalone invalid-argument check.'
     }
-    Write-Output 'Release JAR passed checksum, dependency, help, and exit-code checks outside the checkout.'
+    & (Join-Path $PSScriptRoot 'verify-packaged-api.ps1') -Jar $jarPath -WorkingDirectory $resolvedTestDirectory
+    Write-Output 'Release JAR passed checksum, CLI, and real API checks outside the checkout.'
 } finally {
     # The resolved target was verified above as our unique directory directly inside temp.
     Remove-Item -LiteralPath $resolvedTestDirectory -Recurse -Force
