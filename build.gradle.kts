@@ -2,10 +2,11 @@ plugins {
     application
     kotlin("jvm") version "2.2.20"
     id("io.gitlab.arturbosch.detekt") version "1.23.8"
+    id("com.gradleup.shadow") version "9.2.2"
 }
 
 group = "org.example"
-version = "1.0-SNAPSHOT"
+version = providers.gradleProperty("releaseVersion").getOrElse("1.0-SNAPSHOT")
 
 repositories {
     mavenCentral()
@@ -31,4 +32,24 @@ detekt {
 application {
     mainClass.set("jukebox.cli.MainKt")
     applicationName = "dorm-jukebox"
+}
+
+// Keep runtime dependencies and service providers in the standalone release JAR.
+tasks.shadowJar {
+    archiveBaseName.set("dorm-jukebox")
+    archiveClassifier.set("")
+    manifest {
+        attributes(
+            "Main-Class" to application.mainClass.get(),
+            "Implementation-Version" to project.version.toString(),
+        )
+    }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    filesMatching("META-INF/services/**") {
+        duplicatesStrategy = DuplicatesStrategy.INCLUDE
+    }
+    mergeServiceFiles()
+    exclude("META-INF/*.SF", "META-INF/*.RSA", "META-INF/*.DSA")
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
 }

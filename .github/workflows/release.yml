@@ -1,0 +1,147 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/release.yml'
+      - '.github/scripts/**'
+      - '.github/release.yml'
+      - 'docs/release*.md'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle/**'
+      - 'gradle.properties'
+      - 'gradlew'
+      - 'gradlew.bat'
+      - 'src/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: Package executable JAR
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Check out source and tags
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Resolve version
+        id: version
+        shell: pwsh
+        run: |
+          $version = & ./.github/scripts/resolve-release-version.ps1
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Require release tags to point to main history
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        run: |
+          git merge-base --is-ancestor $env:GITHUB_SHA origin/main
+          if ($LASTEXITCODE -ne 0) { throw 'Release tags must point to a commit in main.' }
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+
+      - name: Build, test, analyze, and package
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        run: bash ./gradlew clean build shadowJar "-PreleaseVersion=$RELEASE_VERSION" --no-daemon --console=plain
+
+      - name: Prepare checksums and run instructions
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        run: ./.github/scripts/prepare-release.ps1 -Version $env:RELEASE_VERSION
+
+      - name: Test release scripts and artifact integrity
+        shell: pwsh
+        run: ./.github/scripts/test-release.ps1 -ArtifactDirectory ./build/release
+
+      - name: Upload release candidate
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-candidate
+          path: build/release/*
+          if-no-files-found: error
+          retention-days: 14
+
+  verify:
+    name: Verify JAR (${{ matrix.os }})
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - name: Check out verification script
+        uses: actions/checkout@v6
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Download the packaged artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: release-candidate
+          path: release-candidate
+
+      - name: Verify checksums and run outside the checkout
+        shell: pwsh
+        run: ./.github/scripts/verify-release.ps1 -ArtifactDirectory ./release-candidate
+
+  publish:
+    name: Publish tagged release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [package, verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download verified artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: release-candidate
+          path: release-files
+
+      - name: Create release with assets and generated notes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_VERSION: ${{ needs.package.outputs.version }}
+        run: |
+          set -euo pipefail
+          options=(--verify-tag --generate-notes --draft --title "Dorm Jukebox $RELEASE_TAG" --notes-file release-files/RUNNING.md)
+          if [[ "$RELEASE_VERSION" == *-* ]]; then options+=(--prerelease); fi
+          gh release create "$RELEASE_TAG" release-files/* "${options[@]}"
+          gh release edit "$RELEASE_TAG" --draft=false

@@ -1,0 +1,10 @@
+changelog:
+  categories:
+    - title: CLI and service changes
+      labels: ['area:cli', 'area:api', 'area:queue', 'area:database']
+    - title: Build, testing, and delivery
+      labels: ['area:ci', 'area:test']
+    - title: Documentation
+      labels: ['area:docs']
+    - title: Other changes
+      labels: ['*']
