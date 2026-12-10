@@ -1,5 +1,6 @@
 plugins {
     kotlin("jvm") version "2.2.20"
+    id("io.gitlab.arturbosch.detekt") version "1.23.8"
 }
 
 group = "org.example"
@@ -19,4 +20,9 @@ tasks.test {
 }
 kotlin {
     jvmToolchain(17)
+}
+detekt {
+    toolVersion = "1.23.8"
+    buildUponDefaultConfig = true
+    ignoreFailures = false
 }
