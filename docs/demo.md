@@ -126,7 +126,7 @@ These are planned scenarios. Do not mark them passed using mocked HTTP responses
 | Mid-round arrival | Add Lin 1, Lin 2, Zhou 1, Zhou 2. Start Lin 1, then add Mei 1. Next starts Zhou 1; the following round starts Lin 2, Zhou 2, Mei 1 in order. |
 | Cancellation | Add Lin 1 and Zhou 1, cancel Zhou 1 while pending, then advance. Only Lin 1 starts, and the cancelled request's historical state remains REMOVED. |
 | Active-round restart | Add two songs each for Lin and Zhou, start Lin 1, then restart on the same database. Current remains Lin 1; next starts Zhou 1, without replaying or skipping a turn. |
-| Empty queue | Finish all requests. List/next clearly report empty; confirmed empty next exits 0. |
+| Empty queue | Finish the final song: a 200 next response with currentRequest = null exits 0. An empty list exits 0. A further next call returns 409 QUEUE_EMPTY, reports the domain error on stderr, and exits 1. |
 
 Use persistence test evidence for historical states that are not exposed by the public API.
 
