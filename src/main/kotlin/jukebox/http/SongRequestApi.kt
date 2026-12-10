@@ -11,9 +11,12 @@ import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.request.receive
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
+import io.ktor.server.routing.delete
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
+import jukebox.persistence.InvalidSongRequestStateException
 import jukebox.persistence.SongRequestRecord
+import jukebox.persistence.SongRequestNotFoundException
 import jukebox.persistence.SqliteSongRequestRepository
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -105,6 +108,42 @@ fun Application.configureSongRequestApi(repository: SqliteSongRequestRepository)
             val record = repository.create(nickname, songTitle)
             call.response.header(HttpHeaders.Location, "/api/requests/${record.id}")
             call.respond(HttpStatusCode.Created, record.toResponse())
+        }
+
+        delete("/api/requests/{id}") {
+            val requestId = call.parameters["id"]
+            if (requestId.isNullOrBlank()) {
+                call.respond(
+                    HttpStatusCode.BadRequest,
+                    ErrorResponse(
+                        code = "VALIDATION_ERROR",
+                        message = "Request ID must not be blank",
+                        details = mapOf("field" to "id"),
+                    ),
+                )
+                return@delete
+            }
+
+            try {
+                repository.cancel(requestId)
+                call.respond(HttpStatusCode.NoContent)
+            } catch (_: SongRequestNotFoundException) {
+                call.respond(
+                    HttpStatusCode.NotFound,
+                    ErrorResponse(
+                        code = "REQUEST_NOT_FOUND",
+                        message = "Song request not found",
+                    ),
+                )
+            } catch (error: InvalidSongRequestStateException) {
+                call.respond(
+                    HttpStatusCode.Conflict,
+                    ErrorResponse(
+                        code = "INVALID_STATE_TRANSITION",
+                        message = error.message ?: "Request cannot be cancelled",
+                    ),
+                )
+            }
         }
     }
 }

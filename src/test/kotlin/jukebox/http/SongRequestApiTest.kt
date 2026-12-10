@@ -1,5 +1,6 @@
 package jukebox.http
 
+import io.ktor.client.request.delete
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -117,6 +118,48 @@ class SongRequestApiTest {
                 assertNotNull(stored)
                 assertEquals(SongRequestStatus.PENDING, stored.status)
                 assertEquals("Zhou", stored.nickname)
+            }
+        }
+    }
+
+    @Test
+    fun `cancels a pending request and preserves its history`() {
+        withDatabase { repository ->
+            testApplication {
+                application { configureSongRequestApi(repository) }
+
+                val created = repository.create("Lin", "Sunny Day")
+                val response = client.delete("/api/requests/${created.id}")
+
+                assertEquals(HttpStatusCode.NoContent, response.status)
+                assertEquals(SongRequestStatus.REMOVED, repository.find(created.id)?.status)
+                assertTrue(repository.pending().isEmpty())
+                assertEquals(1, repository.history().size)
+            }
+        }
+    }
+
+    @Test
+    fun `returns defined errors when cancellation is impossible`() {
+        withDatabase { repository ->
+            testApplication {
+                application { configureSongRequestApi(repository) }
+
+                val missing = client.delete("/api/requests/missing-request")
+                assertEquals(HttpStatusCode.NotFound, missing.status)
+                val missingError = json.decodeFromString<ErrorResponse>(
+                    missing.bodyAsText(),
+                )
+                assertEquals("REQUEST_NOT_FOUND", missingError.code)
+
+                val playing = repository.create("Zhou", "Night Song")
+                repository.startNext(playing.id)
+                val invalidState = client.delete("/api/requests/${playing.id}")
+                assertEquals(HttpStatusCode.Conflict, invalidState.status)
+                val stateError = json.decodeFromString<ErrorResponse>(
+                    invalidState.bodyAsText(),
+                )
+                assertEquals("INVALID_STATE_TRANSITION", stateError.code)
             }
         }
     }
