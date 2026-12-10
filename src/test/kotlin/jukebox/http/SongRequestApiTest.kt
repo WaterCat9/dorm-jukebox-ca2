@@ -176,6 +176,27 @@ class SongRequestApiTest {
     }
 
     @Test
+    fun `repeated cancellation returns conflict and preserves removed state`() {
+        withDatabase { repository ->
+            testApplication {
+                application { configureSongRequestApi(repository) }
+
+                val created = repository.create("Lin", "Sunny Day")
+                assertEquals(
+                    HttpStatusCode.NoContent,
+                    client.delete("/api/requests/${created.id}").status,
+                )
+
+                val repeated = client.delete("/api/requests/${created.id}")
+                assertEquals(HttpStatusCode.Conflict, repeated.status)
+                val error = json.decodeFromString<ErrorResponse>(repeated.bodyAsText())
+                assertEquals("INVALID_STATE_TRANSITION", error.code)
+                assertEquals(SongRequestStatus.REMOVED, repository.find(created.id)?.status)
+            }
+        }
+    }
+
+    @Test
     fun `returns defined errors when cancellation is impossible`() {
         withDatabase { repository ->
             testApplication {
