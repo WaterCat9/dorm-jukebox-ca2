@@ -4,7 +4,7 @@ The application exposes a single command dispatcher for the existing add, list, 
 
 ## Current integration status
 
-The executable currently uses UnavailableCliService. Service commands return SERVICE_UNAVAILABLE and exit 1 until a real HTTP adapter is wired in. This change does not complete Issue #10, implement network timeout configuration, or provide CLI-to-real-service integration coverage. No shared API models or REST contract fields are changed.
+The executable currently uses UnavailableCliService. Service commands return SERVICE_UNAVAILABLE and exit 1 until a real HTTP adapter is wired in. Issue #10 remains open: the transport layer now supports configurable timeouts, but the executable does not yet use it and CLI-to-real-service integration coverage is still missing. No shared API models or REST contract fields are changed.
 
 ## Build and run
 
@@ -44,6 +44,25 @@ Quote a nickname containing spaces. The add handler joins all remaining argument
 | 2 | Invalid usage | stderr |
 
 The dispatcher makes one service call per valid service command and does not retry failures. I/O exceptions (including an adapter's socket timeout exception) produce a concise SERVICE_UNAVAILABLE message without stack traces or connection details. Empty queues retain the existing normal-success behavior of the list/next handlers. Domain-error mapping remains part of the HTTP integration work.
+
+## HTTP transport
+
+JukeboxHttpTransport provides GET, POST, and DELETE over the JDK 17 HTTP client. It adds Accept: application/json, sends supplied JSON bodies as UTF-8 with Content-Type: application/json, and preserves response status, headers, and body for the future service adapter. It does not serialize or duplicate shared API models.
+
+The constructor accepts an absolute HTTP/HTTPS service origin (for example, http://localhost:8080), a connection timeout (default 2 seconds), and a request timeout (default 5 seconds). The request deadline includes consuming the complete response body. Timeout values must be positive; request timeouts must fit into a Java Duration nanosecond value. Credentials, paths, query strings, and fragments are not accepted in the service origin. Request paths start with / and resolve only against that origin.
+
+~~~kotlin
+val transport = JukeboxHttpTransport(
+    baseUri = URI.create("http://localhost:8080"),
+    connectTimeout = Duration.ofSeconds(2),
+    requestTimeout = Duration.ofSeconds(5),
+)
+val response = transport.get("/api/queue")
+~~~
+
+Redirects are returned to the adapter rather than followed. The transport adds no application-level retry loop; in particular, an ambiguous next response must be resolved by querying the queue before another attempt. Timeouts and connection failures propagate as IOException subtypes so the existing dispatcher can return SERVICE_UNAVAILABLE once the adapter is connected. An interrupted caller cancels the exchange and retains its interrupt flag. HTTP error responses remain available for later code/status-based domain-error mapping.
+
+The new tests use a local test HTTP server to verify wire behavior, timeouts, interrupted requests, and failed modifications without duplicate submissions. They do not run the team's real REST service. Wiring the adapter, reusing the shared models, configuring the executable, and real-service integration tests remain follow-up work.
 
 ## Verification
 
