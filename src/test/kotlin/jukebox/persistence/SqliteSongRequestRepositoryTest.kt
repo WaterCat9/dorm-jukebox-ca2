@@ -100,4 +100,43 @@ class SqliteSongRequestRepositoryTest {
             tempDirectory.toFile().deleteRecursively()
         }
     }
+
+    @Test
+    fun `rotation snapshot and end-of-queue completion survive restart`() {
+        val tempDirectory = Files.createTempDirectory("jukebox-rotation-test")
+        val databasePath = tempDirectory.resolve("jukebox.db")
+
+        try {
+            val repository = SqliteSongRequestRepository(databasePath)
+            val lin = repository.create("Lin", "Lin 1")
+            repository.create("Zhou", "Zhou 1")
+            repository.startNext(lin.id)
+
+            repository.saveRotationSnapshot(
+                RotationSnapshot(
+                    playerOrder = listOf("Lin", "Zhou"),
+                    nextPosition = 1,
+                ),
+            )
+
+            val reopenedRepository = SqliteSongRequestRepository(databasePath)
+            assertEquals(
+                RotationSnapshot(listOf("Lin", "Zhou"), 1),
+                reopenedRepository.rotationSnapshot(),
+            )
+
+            val completed = reopenedRepository.completeCurrent()
+            assertEquals(SongRequestStatus.PLAYED, completed?.status)
+            assertNull(reopenedRepository.current())
+
+            val finalRepository = SqliteSongRequestRepository(databasePath)
+            assertNull(finalRepository.completeCurrent())
+            assertEquals(
+                SongRequestStatus.PLAYED,
+                finalRepository.find(lin.id)?.status,
+            )
+        } finally {
+            tempDirectory.toFile().deleteRecursively()
+        }
+    }
 }

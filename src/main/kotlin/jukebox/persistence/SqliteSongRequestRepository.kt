@@ -30,6 +30,11 @@ data class PlaybackTransition(
     val currentRequest: SongRequestRecord,
 )
 
+data class RotationSnapshot(
+    val playerOrder: List<String>,
+    val nextPosition: Int,
+)
+
 class SongRequestNotFoundException(requestId: String) :
     NoSuchElementException("Song request not found: $requestId")
 
@@ -125,6 +130,55 @@ class SqliteSongRequestRepository(
     }
 
     @Synchronized
+    fun rotationSnapshot(): RotationSnapshot = connection { connection ->
+        val playerOrder = connection.createStatement().use { statement ->
+            statement.executeQuery(
+                "SELECT nickname FROM rotation_state ORDER BY position",
+            ).use { resultSet ->
+                buildList {
+                    while (resultSet.next()) {
+                        add(resultSet.getString("nickname"))
+                    }
+                }
+            }
+        }
+        RotationSnapshot(
+            playerOrder = playerOrder,
+            nextPosition = readMetadata(connection, "next_rotation_position"),
+        )
+    }
+
+    @Synchronized
+    fun saveRotationSnapshot(snapshot: RotationSnapshot) {
+        require(snapshot.playerOrder.all { it.isNotBlank() }) {
+            "Rotation player names must not be blank"
+        }
+        require(snapshot.playerOrder.distinct().size == snapshot.playerOrder.size) {
+            "Rotation player order must not contain duplicates"
+        }
+        require(snapshot.nextPosition in 0..snapshot.playerOrder.size) {
+            "Rotation position must be between 0 and the order size"
+        }
+
+        transaction { connection ->
+            connection.createStatement().use { statement ->
+                statement.executeUpdate("DELETE FROM rotation_state")
+            }
+            connection.prepareStatement(
+                "INSERT INTO rotation_state(position, nickname) VALUES (?, ?)",
+            ).use { statement ->
+                snapshot.playerOrder.forEachIndexed { index, nickname ->
+                    statement.setInt(1, index)
+                    statement.setString(2, nickname)
+                    statement.addBatch()
+                }
+                statement.executeBatch()
+            }
+            updateMetadata(connection, "next_rotation_position", snapshot.nextPosition)
+        }
+    }
+
+    @Synchronized
     fun cancel(requestId: String): SongRequestRecord = transaction { connection ->
         val request = findById(connection, requestId)
             ?: throw SongRequestNotFoundException(requestId)
@@ -184,6 +238,19 @@ class SqliteSongRequestRepository(
         )
     }
 
+    /** Marks the current request as played and leaves no current request. */
+    @Synchronized
+    fun completeCurrent(): SongRequestRecord? = transaction { connection ->
+        val current = readOne(
+            connection,
+            "SELECT * FROM song_requests WHERE status = 'PLAYING' LIMIT 1",
+        ) ?: return@transaction null
+
+        updateStatus(connection, current.id, SongRequestStatus.PLAYED)
+        findById(connection, current.id)
+            ?: throw SongRequestNotFoundException(current.id)
+    }
+
     private fun initializeSchema() {
         connection { connection ->
             connection.createStatement().use { statement ->
@@ -217,15 +284,36 @@ class SqliteSongRequestRepository(
                     CREATE TABLE IF NOT EXISTS playback_metadata (
                         id INTEGER PRIMARY KEY CHECK (id = 1),
                         next_request_order INTEGER NOT NULL,
-                        next_played_order INTEGER NOT NULL
+                        next_played_order INTEGER NOT NULL,
+                        next_rotation_position INTEGER NOT NULL
                     )
                     """.trimIndent(),
                 )
                 statement.execute(
                     """
+                    CREATE TABLE IF NOT EXISTS rotation_state (
+                        position INTEGER PRIMARY KEY,
+                        nickname TEXT NOT NULL UNIQUE
+                    )
+                    """.trimIndent(),
+                )
+            }
+            if (!columnExists(connection, "playback_metadata", "next_rotation_position")) {
+                connection.createStatement().use { statement ->
+                    statement.execute(
+                        """
+                        ALTER TABLE playback_metadata
+                        ADD COLUMN next_rotation_position INTEGER NOT NULL DEFAULT 0
+                        """.trimIndent(),
+                    )
+                }
+            }
+            connection.createStatement().use { statement ->
+                statement.execute(
+                    """
                     INSERT OR IGNORE INTO playback_metadata (
-                        id, next_request_order, next_played_order
-                    ) VALUES (1, 1, 1)
+                        id, next_request_order, next_played_order, next_rotation_position
+                    ) VALUES (1, 1, 1, 0)
                     """.trimIndent(),
                 )
             }
@@ -295,6 +383,21 @@ class SqliteSongRequestRepository(
             statement.setInt(1, value)
             statement.executeUpdate()
         }
+    }
+
+    private fun columnExists(
+        connection: Connection,
+        table: String,
+        column: String,
+    ): Boolean {
+        connection.createStatement().use { statement ->
+            statement.executeQuery("PRAGMA table_info($table)").use { resultSet ->
+                while (resultSet.next()) {
+                    if (resultSet.getString("name") == column) return true
+                }
+            }
+        }
+        return false
     }
 
     private fun ResultSet.toRecord(): SongRequestRecord {
