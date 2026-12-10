@@ -81,7 +81,7 @@ No other transition is valid.
 }
 ```
 
-`completedRequest` is the request that changed from `PLAYING` to `PLAYED` during this operation. It is null when the operation starts the first song.
+`completedRequest` is the request that changed from `PLAYING` to `PLAYED` during this operation. It is null when the operation starts the first song or no song was playing. `currentRequest` is null when the played song was the final available song.
 
 ### ErrorResponse
 
@@ -138,6 +138,7 @@ Location: /api/requests/8f1b6db9-6e8a-45da-b3e3-1e3f9cc2830a
 Validation:
 
 - `nickname` is required after trimming and may contain at most 30 characters.
+- Nickname identity is case-sensitive after trimming: `Lin` and `lin` are different requesters.
 - `songTitle` is required after trimming and may contain at most 100 characters.
 - Client-supplied `id`, `status`, `requestOrder`, `playedOrder` and `createdAt` are not accepted as input.
 - Invalid JSON, unknown scalar types, blank values or values beyond the limits return `400 VALIDATION_ERROR`.
@@ -250,13 +251,46 @@ The operation is atomic:
 2. The next eligible `PENDING` request becomes `PLAYING`.
 3. The next played-order value and rotation state are persisted.
 
-If no song is available, return `409 QUEUE_EMPTY`.
+If a song is currently `PLAYING` but no `PENDING` request exists, the operation still succeeds and completes the current song:
+
+```http
+200 OK
+```
+
+```json
+{
+  "completedRequest": {
+    "id": "req-1",
+    "nickname": "Lin",
+    "songTitle": "Lin 1",
+    "status": "PLAYED",
+    "requestOrder": 1,
+    "playedOrder": 1,
+    "createdAt": "2026-12-09T10:30:00Z"
+  },
+  "currentRequest": null,
+  "upcoming": []
+}
+```
+
+Return `409 QUEUE_EMPTY` only when there is no `PLAYING` and no `PENDING` request. In that case no state changes.
 
 The operation is not idempotent. A client must not automatically retry an ambiguous `next` request without first querying the queue.
 
 ## Fair rotation semantics
 
-Only `PENDING` requests are eligible for selection. For each active nickname, the earliest pending request by `requestOrder` is considered. One request is selected from each active nickname in a round before the next round begins. Nicknames without a pending request are skipped.
+Only `PENDING` requests are eligible for selection. Nicknames are case-sensitive after trimming.
+
+When a round starts, the service creates a persisted rotation snapshot:
+
+1. Collect each distinct nickname that has at least one `PENDING` request.
+2. Order those nicknames by their earliest pending `requestOrder`.
+3. Freeze that nickname order for the whole round.
+4. Select one eligible request from each nickname in the frozen order.
+
+For a nickname with several pending requests, the earliest `requestOrder` is selected in the current round. A nickname is skipped if it no longer has a pending request when its turn is reached.
+
+Requests submitted while a round is active do not alter the current snapshot. They join the next round, whose nickname order is rebuilt from all pending requests. This includes a nickname that was previously inactive and submits again later.
 
 Example:
 
@@ -268,7 +302,30 @@ Playback order:
 Lin 1 -> Zhou 1 -> Lin 2 -> Zhou 2 -> Lin 3
 ```
 
-For equal eligibility, lower `requestOrder` wins. The persisted rotation state must produce the same result after a service restart.
+Mid-round example:
+
+```text
+Round 1 snapshot: Lin, Zhou
+Playing: Lin 1
+During playback: Mei submits Mei 1
+
+Round 1 continues: Zhou 1
+Round 2 snapshot: Lin, Mei
+Round 2 plays: Lin 2 -> Mei 1
+```
+
+Mei does not jump into Round 1. She joins the next snapshot.
+
+The authoritative persisted state consists of:
+
+- Each request's `requestOrder`, `playedOrder`, and status
+- The current `PLAYING` request, if any
+- The active round's nickname order
+- The next position in that round
+
+The service restores these values after restart. If no active round can be restored, it builds a new snapshot from the current pending requests using the rules above. For deterministic tie-breaking, lower `requestOrder` wins.
+
+All queue mutations and snapshot updates are serialized by one service instance. Selection and the subsequent start/finish transition occur in one critical section. The SQLite transition is committed atomically, so two concurrent `next` calls cannot start the same request.
 
 ## Error codes
 
