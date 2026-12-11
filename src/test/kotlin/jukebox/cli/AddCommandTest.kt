@@ -12,13 +12,13 @@ class AddCommandTest {
 
         val exitCode = runAdd(
             args = listOf("add", "Lin", "Sunny", "Day"),
-            addSong = { nickname, title -> requests.add(nickname to title) },
+            addSong = { nickname, title -> requests.add(nickname to title); "req-1" },
             output = { output.add(it) },
             errorOutput = { fail("Unexpected error: $it") }
         )
 
         assertEquals(listOf("Lin" to "Sunny Day"), requests)
-        assertEquals(listOf("Added \"Sunny Day\" for Lin."), output)
+        assertEquals(listOf("Added \"Sunny Day\" for Lin.", "Request ID: req-1"), output)
         assertEquals(0, exitCode)
     }
 

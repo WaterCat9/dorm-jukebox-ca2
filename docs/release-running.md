@@ -43,10 +43,18 @@ java -jar dorm-jukebox-@VERSION@.jar remove REQUEST_ID
 java -jar dorm-jukebox-@VERSION@.jar next
 ~~~
 
-Exit codes: 0 for success/help, 1 for service unavailable, and 2 for invalid usage. Capture the process exit code with $LASTEXITCODE in PowerShell or $? in a POSIX shell.
+Exit codes: 0 for success/help, an empty list, or successful final-song completion; 1 for service/domain/configuration errors (including HTTP 409 QUEUE_EMPTY); and 2 for invalid usage. A 200 next response with currentRequest = null is successful final-song completion; HTTP 409 QUEUE_EMPTY reports a domain error on stderr. Capture the process exit code with $LASTEXITCODE in PowerShell or $? in a POSIX shell.
 
 ## Current functionality
 
-The CLI entry point and HTTP transport have been implemented, but Main still uses UnavailableCliService. In this snapshot, help and usage validation work; valid service commands return SERVICE_UNAVAILABLE and exit 1. HTTP adapter wiring, shared API model integration, and real-service end-to-end coverage are still tracked by Issue #10. This is a packaging and delivery milestone, not evidence that the complete jukebox service is ready.
+The CLI now uses the HTTP adapter. Start the current service in a separate terminal:
+
+~~~sh
+java -cp dorm-jukebox-@VERSION@.jar jukebox.http.SongRequestApiKt
+~~~
+
+The service defaults to port 8080 and SQLite file data/jukebox.db in its working directory. Configure PORT and JUKEBOX_DB before starting it if needed. The CLI defaults to http://127.0.0.1:8080; set JUKEBOX_URL to an HTTP/HTTPS origin to use another address (PowerShell: $env:JUKEBOX_URL = 'http://127.0.0.1:8080'; POSIX shell: export JUKEBOX_URL=http://127.0.0.1:8080).
+
+Add and remove work against the current real service. Add prints the generated Request ID for use with remove. List and next are implemented against the agreed contract, but their real-service routes are pending; the current service returns HTTP 404 for these commands. They have HTTP-fixture coverage, not full real-service acceptance. Issue #10 remains open for queue/next, fairness, and restart integration. This snapshot is not yet a complete jukebox release.
 
 Update this section when real-service integration is complete, including the service startup and client configuration instructions before publishing a functional release.

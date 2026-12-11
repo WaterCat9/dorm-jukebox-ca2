@@ -25,6 +25,7 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    systemProperty("jukebox.test.runtimeClasspath", sourceSets.main.get().runtimeClasspath.asPath)
 }
 kotlin {
     jvmToolchain(17)

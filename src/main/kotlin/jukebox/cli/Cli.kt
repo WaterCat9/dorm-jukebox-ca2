@@ -39,6 +39,9 @@ fun runCli(
                 usageError(errorOutput)
             }
         }
+    } catch (error: CliServiceException) {
+        errorOutput("${error.code}: ${error.message}")
+        1
     } catch (_: IOException) {
         errorOutput("SERVICE_UNAVAILABLE: Unable to reach the jukebox service.")
         1
