@@ -9,6 +9,7 @@ Issue #12 tracks the release workflow and its end-to-end acceptance evidence. Th
 - The build runs the existing tests and Detekt, then Shadow 9.2.2 packages application classes and runtime dependencies into an executable JAR. Service descriptors are merged, invalidated dependency signatures are omitted, and file order/timestamps are normalized.
 - The workflow creates SHA256SUMS and version-specific RUNNING.md, then uploads one immutable workflow artifact.
 - Separate Linux and Windows jobs download that same artifact, verify its checksums and bundled dependencies, and run it from a fresh temporary directory with no Gradle or source checkout on the process classpath.
+- In that directory, verification also starts the packaged Ktor API on an ephemeral port with a fresh SQLite database. It checks Unicode/escaped input, create/cancel success, validation/not-found/conflict errors, and a full service-process restart that preserves a pending ID and the request-order counter. Both service processes are stopped before temporary files are removed.
 - After both checks pass, a tag-only job creates a draft GitHub Release with the exact verified assets, generated change notes, and run instructions, then publishes it. Prerelease tags are marked as prereleases. Only that job receives contents: write.
 
 Release assets are dorm-jukebox-VERSION.jar, SHA256SUMS, and RUNNING.md. GitHub-generated source ZIP/tar files are source snapshots, not executable release artifacts.
@@ -42,3 +43,5 @@ If a publication fails after creating a draft, inspect the draft and assets befo
 SHA256SUMS covers the JAR and RUNNING.md. The verification script rejects missing/duplicate/unexpected checksum entries, detects tampering, and checks actual process exits (0 for help, 2 for invalid usage).
 
 The script tests also reject invalid versions, modified assets, and missing or duplicate checksum entries.
+
+`verify-release.ps1` invokes `verify-packaged-api.ps1` only after checksum and CLI checks pass. The API helper uses Java from PATH, reads the verified JAR from the temporary directory, bounds startup to 20 seconds and HTTP calls to 5 seconds, and does not retry state-changing requests. Its database path must be fresh. These checks cover the implemented request API; queue fairness, active-round restoration, full CLI integration, and an actual published release still require their separate acceptance evidence.
