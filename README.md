@@ -12,6 +12,7 @@ The project is in the requirements and API design phase. Fifteen initial tasks a
 - [Milestones](https://github.com/WaterCat9/dorm-jukebox-ca2/milestones)
 - [Draft API contract](docs/api-contract.md)
 - [Contributing workflow](CONTRIBUTING.md)
+- [Download CI reports](docs/ci-reports.md)
 - [Run a release](docs/release-running.md)
 - [Release workflow](docs/releasing.md)
 
