@@ -3,6 +3,7 @@ package jukebox.persistence
 import java.nio.file.Path
 import java.time.Clock
 import java.util.UUID
+import jukebox.queue.QueueStore
 import jukebox.persistence.SongRequestQueries.findById
 import jukebox.persistence.SongRequestQueries.insert
 import jukebox.persistence.SongRequestQueries.readMany
@@ -60,6 +61,8 @@ class SqliteSongRequestRepository(
     init {
         database.connection(SongRequestSchema::initialize)
     }
+
+    val queueStore: QueueStore = SqliteQueueStore(database, this)
 
     @Synchronized
     override fun create(nickname: String, songTitle: String): SongRequestRecord {

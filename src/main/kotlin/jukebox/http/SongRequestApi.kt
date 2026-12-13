@@ -21,6 +21,7 @@ import jukebox.persistence.SongRequestRecord
 import jukebox.persistence.SongRequestNotFoundException
 import jukebox.persistence.SongRequestStore
 import jukebox.persistence.SqliteSongRequestRepository
+import jukebox.queue.QueueService
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.sql.SQLException
@@ -54,7 +55,10 @@ data class ErrorResponse(
     val details: Map<String, String>? = null,
 )
 
-fun Application.configureSongRequestApi(repository: SongRequestStore) {
+fun Application.configureSongRequestApi(
+    repository: SongRequestStore,
+    queueService: QueueService? = (repository as? SqliteSongRequestRepository)?.queueStore?.let(::QueueService),
+) {
     install(ContentNegotiation) {
         json(
             Json {
@@ -66,6 +70,7 @@ fun Application.configureSongRequestApi(repository: SongRequestStore) {
     routing {
         createSongRequest(repository)
         cancelSongRequest(repository)
+        if (queueService != null) queueRoutes(queueService)
     }
 }
 
@@ -147,7 +152,7 @@ private fun Route.cancelSongRequest(repository: SongRequestStore) {
     }
 }
 
-private suspend fun ApplicationCall.respondRepositoryFailure(error: Throwable) {
+internal suspend fun ApplicationCall.respondRepositoryFailure(error: Throwable) {
     if (error is SQLException) {
         respond(
             HttpStatusCode.ServiceUnavailable,
@@ -191,7 +196,7 @@ private fun validationError(field: String, message: String) = ErrorResponse(
     details = mapOf("field" to field),
 )
 
-private fun SongRequestRecord.toResponse() = SongRequestResponse(
+internal fun SongRequestRecord.toResponse() = SongRequestResponse(
     id = id,
     nickname = nickname,
     songTitle = songTitle,
