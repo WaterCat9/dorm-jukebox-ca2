@@ -1,0 +1,52 @@
+{
+  "date": "2026-12-13",
+  "baseline_commit": "1d35ee93df74eb015704270ee74537d74f4d6488",
+  "baseline_jar_sha256": "0f6340e02ae50a70131207fe1d67bd2a552302ba3b8efa58d8705c7ace40562e",
+  "optimized_jar_sha256": "a12bfbb29405f1860846bc3404b1b5f3dd55210ffd21b0591a3a8f0cd1fd4d7f",
+  "benchmark_source_sha256": "cd47d2479ab2392b02fd12d2d111c5f1f316c7c666548039e3d78fc483b770b4",
+  "optimized_rotation_source_sha256": "f012f65f51a48f6b99c48aa8227a5b9909be454189bb02d8ffe5b1b3e593b360",
+  "environment": {
+    "java": "17.0.21.1",
+    "os": "Windows 11",
+    "architecture": "amd64",
+    "available_processors": 24,
+    "background_applications": "Running; system load was not controlled"
+  },
+  "parameters": {
+    "pending_counts": [
+      100,
+      1000,
+      5000
+    ],
+    "players": 50,
+    "warmup_per_phase": 100,
+    "samples_per_phase": 200,
+    "round": "active after one advance",
+    "clock": "System.nanoTime",
+    "database": "fresh SQLite database per size and process",
+    "sequence": [
+      "before-1",
+      "after-1",
+      "after-2",
+      "before-2"
+    ]
+  },
+  "scope": {
+    "store": "SQLite snapshot read",
+    "ordering": "FairRotation.orderFromRound on a loaded snapshot",
+    "query": "QueueService.list including SQLite and ordering; excludes HTTP and JSON"
+  },
+  "order_sha256": {
+    "100": "c55bfd5d9840ffab6db5d41b389d9f0c219d45a5a27e23f425a8386f24d20af8",
+    "1000": "b88e7967eea2712122d6cdccbad839ee01f7883a03fc1e9670f731120fc4b596",
+    "5000": "bc72e50c69c03a6edb3c6c49f6a09f863074707e0f15fe0f6b41a80bd4f83a46"
+  },
+  "order_checks": "Identical complete ID-order hashes for all four runs",
+  "reproduce": [
+    "Use JDK 17 and build baseline_commit with ./gradlew build. Save its executable JAR.",
+    "Build the proposed branch with ./gradlew build. Use the same QueueBenchmark.java for both JARs.",
+    "java -cp <jar> tools/QueueBenchmark.java <output.csv>",
+    "Run baseline, optimized, optimized, baseline in separate JVMs."
+  ],
+  "caveat": "Two process runs per version on one development machine; not a production latency guarantee."
+}
