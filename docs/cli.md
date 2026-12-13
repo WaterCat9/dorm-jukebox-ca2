@@ -1,6 +1,6 @@
 # CLI
 
-The executable uses `HttpCliService` through the existing `CliService` interface. It reuses the API's `CreateSongRequest`, `SongRequestResponse`, and `ErrorResponse` models. Queue response envelopes follow `docs/api-contract.md` and reuse the song response model.
+The executable uses HttpCliService through the CliService interface. It reuses the API's CreateSongRequest, SongRequestResponse, ErrorResponse, QueueResponse, and NextSongResponse models.
 
 ## Build and start the service
 
@@ -44,7 +44,7 @@ Quote nicknames containing spaces. The add handler joins remaining arguments int
 
 The current real service implements `POST /api/requests` and `DELETE /api/requests/{id}`. Add and remove are covered by tests using real HTTP, Ktor, SQLite, and separate CLI processes.
 
-List (`GET /api/queue`) and next (`POST /api/queue/next`) are wired against the agreed contract and tested with local HTTP fixtures. Their routes are still pending on the real service. Until those routes are implemented, these commands fail with `HTTP_ERROR` and exit 1; a missing route is not displayed as an empty queue. Issue #10 remains open for full real-service queue/next integration, fairness, and restart coverage.
+List (GET /api/queue) and next (POST /api/queue/next) now use the real queue routes. Integration tests cover listing, advancing playback, successful final-song completion, and the subsequent empty-queue domain error through real HTTP and SQLite. Full packaged CLI acceptance, including a process restart during an active round, remains to be recorded.
 
 ## Output and exit codes
 

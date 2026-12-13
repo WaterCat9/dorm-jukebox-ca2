@@ -8,6 +8,8 @@ import jukebox.cli.CliService
 import jukebox.cli.CliServiceException
 import jukebox.cli.QueueItem
 import jukebox.http.CreateSongRequest
+import jukebox.http.NextSongResponse
+import jukebox.http.QueueResponse
 import jukebox.http.SongRequestResponse
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
@@ -32,7 +34,7 @@ class HttpCliService(private val baseUrl: String = "http://127.0.0.1:8080") : Cl
     override fun listSongs(): List<QueueItem> {
         val response = transport.get("/api/queue")
         requireStatus(response, OK)
-        return decode<QueueViewResponse>(response.body()).upcoming.map { it.toQueueItem() }
+        return decode<QueueResponse>(response.body()).upcoming.map { it.toQueueItem() }
     }
 
     override fun removeSong(requestId: String) {
