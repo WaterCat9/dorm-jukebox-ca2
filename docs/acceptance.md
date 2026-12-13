@@ -71,3 +71,16 @@ Use this outline in the final report, with verified links and a clear distinctio
 - Standalone JAR packaging, checksums, run instructions, and tagged release workflow.
 
 For each contribution, cite the Issue, PR/commit, test or run evidence, reviewer/merge status, and remaining limitation. Record other members' API, persistence, and queue contributions separately. A configured release workflow is not evidence of a published release, and an ordering unit test is not proof of full service restart behavior.
+
+### Active-round restart persistence
+
+Verified on 2026-12-13 on Windows with the packaged CLI.
+
+- Commit: `8e064fbb1a7a2247044767131854573f81d223c4`
+- JAR SHA-256: `F63C2646DB5C2BDF25E454253E05FD699A84D45D632819A0D576EEFC97B2E55A`
+- Using an isolated SQLite database, added `Lin - L1`, `Zhou - Z1`, and `Lin - L2`.
+- Started playback; `next` returned `Lin - L1`.
+- Stopped and restarted the API process while that round was active.
+- After restart, `list` returned `Zhou - Z1`, then `Lin - L2`; subsequent `next` calls returned them in that order.
+
+Result: the active round and its pending order persisted across the service restart.
