@@ -322,8 +322,9 @@ The authoritative persisted state consists of:
 - The current `PLAYING` request, if any
 - The active round's nickname order
 - The next position in that round
+- The active round's `requestOrderLimit`, which excludes requests accepted after the round started
 
-The service restores these values after restart. If no active round can be restored, it builds a new snapshot from the current pending requests using the rules above. For deterministic tie-breaking, lower `requestOrder` wins.
+The service restores these values after restart. Existing databases without a saved request-order cutoff rebuild a new round from pending requests; their request history and order counters are preserved. If no active round can be restored, it builds a new snapshot from the current pending requests using the rules above. For deterministic tie-breaking, lower `requestOrder` wins.
 
 All queue mutations and snapshot updates are serialized by one service instance. Selection and the subsequent start/finish transition occur in one critical section. The SQLite transition is committed atomically, so two concurrent `next` calls cannot start the same request.
 

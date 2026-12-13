@@ -59,6 +59,14 @@ internal object SongRequestSchema {
     }
 
     private fun migrateMetadata(connection: Connection) {
+        if (!columnExists(connection, "playback_metadata", "rotation_request_order_limit")) {
+            connection.createStatement().use { statement ->
+                statement.execute(
+                    "ALTER TABLE playback_metadata ADD COLUMN rotation_request_order_limit INTEGER NOT NULL DEFAULT -1",
+                )
+            }
+        }
+
         if (!columnExists(connection, "playback_metadata", "next_rotation_position")) {
             connection.createStatement().use { statement ->
                 statement.execute(

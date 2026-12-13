@@ -8,6 +8,27 @@ import kotlin.test.assertTrue
 
 class HttpCliServiceIntegrationTest {
     @Test
+    fun `CLI list and next use the real queue routes`() {
+        RealSongRequestServer().use { server ->
+            val first = server.repository.create("Lin", "L1")
+            val second = server.repository.create("Zhou", "Z1")
+            val service = HttpCliService(server.origin.toString())
+            assertEquals(listOf(first.songTitle, second.songTitle), service.listSongs().map { it.songTitle })
+            assertEquals(first.songTitle, service.nextSong()?.songTitle)
+            assertEquals(listOf(second.songTitle), service.listSongs().map { it.songTitle })
+            assertEquals(second.songTitle, service.nextSong()?.songTitle)
+            val output = mutableListOf<String>()
+            val errors = mutableListOf<String>()
+            assertEquals(0, runCli(listOf("next"), service, output::add, errors::add))
+            assertEquals(listOf("Queue is empty."), output)
+            output.clear()
+            assertEquals(1, runCli(listOf("next"), service, output::add, errors::add))
+            assertTrue(output.isEmpty())
+            assertEquals(listOf("QUEUE_EMPTY: The queue is empty."), errors)
+        }
+    }
+
+    @Test
     fun `CLI creates and cancels through real HTTP and SQLite`() {
         RealSongRequestServer().use { server ->
             val service = HttpCliService(server.origin.toString())
