@@ -55,6 +55,6 @@ java -cp dorm-jukebox-@VERSION@.jar jukebox.http.SongRequestApiKt
 
 The service defaults to port 8080 and SQLite file data/jukebox.db in its working directory. Configure PORT and JUKEBOX_DB before starting it if needed. The CLI defaults to http://127.0.0.1:8080; set JUKEBOX_URL to an HTTP/HTTPS origin to use another address (PowerShell: $env:JUKEBOX_URL = 'http://127.0.0.1:8080'; POSIX shell: export JUKEBOX_URL=http://127.0.0.1:8080).
 
-Add and remove work against the current real service. Add prints the generated Request ID for use with remove. List and next are implemented against the agreed contract, but their real-service routes are pending; the current service returns HTTP 404 for these commands. They have HTTP-fixture coverage, not full real-service acceptance. Issue #10 remains open for queue/next, fairness, and restart integration. This snapshot is not yet a complete jukebox release.
+Add, remove, list, and next are connected to the real service. The CLI reuses the service's shared request and response models. Automated tests cover the real queue routes and database round restoration. Full packaged CLI acceptance, including a process restart during an active round, remains to be recorded.
 
-Update this section when real-service integration is complete, including the service startup and client configuration instructions before publishing a functional release.
+These instructions describe builds from the current source. The published v0.1.0-alpha.1 is an earlier snapshot without the real queue routes; its published limitations still apply.
