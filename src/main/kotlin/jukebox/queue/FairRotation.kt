@@ -24,21 +24,21 @@ object FairRotation {
         round: ActiveRound? = null,
     ): List<SongRequestRecord> {
         val pending = pendingInOrder(requests)
-        if (round == null) return orderFromNewRound(pending)
+        if (round == null) return orderPending(pending)
 
         val eligible = eligibleByPlayer(pending, round)
         val currentTurns = round.playerOrder.drop(round.nextPosition).mapNotNull { eligible[it] }
         val selectedIds = currentTurns.map { it.id }.toSet()
-        return currentTurns + orderFromNewRound(pending.filterNot { it.id in selectedIds })
+        return currentTurns + orderPending(pending.filterNot { it.id in selectedIds })
     }
 
     /** Orders pending requests from a new round; does not resume an active round. */
     fun orderFromNewRound(
         requests: List<SongRequestRecord>,
-    ): List<SongRequestRecord> {
-        val queues = requests
-            .filter { it.status == SongRequestStatus.PENDING }
-            .sortedBy { it.requestOrder }
+    ): List<SongRequestRecord> = orderPending(pendingInOrder(requests))
+
+    private fun orderPending(pending: List<SongRequestRecord>): List<SongRequestRecord> {
+        val queues = pending
             .groupBy { it.nickname }
             .values
             .map { ArrayDeque(it) }
