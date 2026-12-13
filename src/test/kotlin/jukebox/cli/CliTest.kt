@@ -13,7 +13,7 @@ class CliTest {
         val result = invoke(listOf("add", " Lin ", "Sunny", "Day"), service)
         assertEquals(0, result.exitCode)
         assertEquals(listOf("add:Lin:Sunny Day"), service.calls)
-        assertEquals(listOf("Added \"Sunny Day\" for Lin."), result.output)
+        assertEquals(listOf("Added \"Sunny Day\" for Lin.", "Request ID: req-1"), result.output)
         assertTrue(result.errors.isEmpty())
     }
 
@@ -116,8 +116,9 @@ private data class CliResult(val exitCode: Int, val output: List<String>, val er
 private class RecordingCliService(private val failure: IOException? = null) : CliService {
     val calls = mutableListOf<String>()
 
-    override fun addSong(nickname: String, songTitle: String) {
+    override fun addSong(nickname: String, songTitle: String): String {
         record("add:$nickname:$songTitle")
+        return "req-1"
     }
 
     override fun listSongs(): List<QueueItem> {
