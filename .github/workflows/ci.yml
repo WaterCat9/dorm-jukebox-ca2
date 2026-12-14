@@ -33,13 +33,14 @@ jobs:
       - name: Build, test, and analyze
         run: bash ./gradlew clean build --continue --no-daemon --console=plain
 
-      - name: Upload test and Detekt reports
+      - name: Upload test, coverage, and Detekt reports
         if: ${{ always() }}
         uses: actions/upload-artifact@v7
         timeout-minutes: 2
         with:
           name: quality-reports-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
+            build/reports/jacoco/test/
             build/reports/tests/test/
             build/test-results/test/TEST-*.xml
             build/reports/detekt/
