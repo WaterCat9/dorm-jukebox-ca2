@@ -115,7 +115,6 @@ def draw_content(canvas, doc: BaseDocTemplate) -> None:
     canvas.drawString(21 * mm, A4[1] - 12 * mm, "Dorm Jukebox CA2 - Final Report")
     canvas.drawRightString(A4[0] - 21 * mm, A4[1] - 12 * mm, "v1.0.0")
     canvas.line(21 * mm, 14 * mm, A4[0] - 21 * mm, 14 * mm)
-    canvas.drawString(21 * mm, 9 * mm, "WangBoyi | WangZhenyang | YangYawen")
     canvas.drawRightString(A4[0] - 21 * mm, 9 * mm, f"Page {doc.page}")
     canvas.restoreState()
 
