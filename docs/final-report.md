@@ -83,7 +83,8 @@ The downloaded CI artifact contains both the JaCoCo HTML and XML reports.
 CI evidence: [CI run #114](https://github.com/WaterCat9/dorm-jukebox-ca2/actions/runs/49129474260?pr=45).
 The run succeeded, and the downloaded coverage HTML opened correctly.
 
-TODO: Record the exact revision checked out by this pull-request run.
+CI run #114 checked out and tested revision
+`3238069b195e6157f083ebe027044d4a0649cf17`.
 Refresh these figures for the final submission revision.
 
 ### Static analysis and CI
