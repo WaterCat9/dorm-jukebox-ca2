@@ -20,6 +20,8 @@ Paths below are relative to the extracted artifact, whose common source root is 
 | `reports/tests/test/index.html` | Gradle test summary and individual test results |
 | `test-results/test/TEST-*.xml` | JUnit XML with test failures and error details |
 | `reports/detekt/` | Detekt's generated HTML, XML, SARIF, and text reports |
+| `reports/jacoco/test/html/index.html` | JaCoCo coverage report for browsing |
+| `reports/jacoco/test/jacocoTestReport.xml` | JaCoCo coverage counters in XML format |
 
 The upload step uses `always()` so it attempts to preserve existing reports even after build/check failures. Early setup or compilation failures can leave some or all report paths absent. No files produces an upload warning; it does not hide the original failure. A runner interruption or job timeout can prevent upload entirely. Consult the workflow logs if the artifact or a report is missing.
 

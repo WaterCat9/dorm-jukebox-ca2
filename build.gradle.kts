@@ -1,5 +1,6 @@
 plugins {
     application
+    jacoco
     kotlin("jvm") version "2.2.20"
     id("io.gitlab.arturbosch.detekt") version "1.23.8"
     id("com.gradleup.shadow") version "9.2.2"
@@ -26,6 +27,15 @@ dependencies {
 tasks.test {
     useJUnitPlatform()
     systemProperty("jukebox.test.runtimeClasspath", sourceSets.main.get().runtimeClasspath.asPath)
+    finalizedBy(tasks.jacocoTestReport)
+}
+tasks.jacocoTestReport {
+    dependsOn(tasks.test)
+    reports {
+        xml.required = true
+        html.required = true
+        csv.required = false
+    }
 }
 kotlin {
     jvmToolchain(17)
