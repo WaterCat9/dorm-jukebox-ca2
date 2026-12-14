@@ -100,24 +100,41 @@ TODO: Record the final revision's CI run and Detekt result.
 
 ### Packaged CLI restart acceptance
 
-On 2026-12-13, the packaged CLI was tested against an API using an
-isolated SQLite database.
+The initial Windows check on 2026-12-13 submitted Lin/L1, Zhou/Z1,
+and Lin/L2. Review identified that its observed order could result
+from either restored round progress or rebuilding the queue.
+That check alone did not establish active-round restoration.
 
-Verified commit:
-`8e064fbb1a7a2247044767131854573f81d223c4`
+A follow-up on 2026-12-14 used a fresh isolated SQLite database and
+submitted Lin/L1, Lin/L2, and Zhou/Z1 in that order.
+
+After next started L1, GET /api/queue showed L1 as PLAYING and
+the upcoming order as Z1, L2. The API was stopped normally and
+restarted with the same database.
+
+After restart, the API returned the same current L1 request ID,
+PLAYING status, and playedOrder of 1. The upcoming order remained
+Z1, L2. Two subsequent packaged CLI next commands returned:
+
+- Next: Zhou - Z1
+- Next: Lin - L2
+
+This scenario distinguishes the observed continuation from rebuilding
+the round, which would incorrectly put L2 first.
 
 JAR SHA-256:
 `F63C2646DB5C2BDF25E454253E05FD699A84D45D632819A0D576EEFC97B2E55A`
 
-The test added Lin/L1, Zhou/Z1, and Lin/L2. The first next command
-returned Lin/L1. The API was then stopped and restarted with the same
-database while the round was active.
+The checksum matches the artifact recorded for the initial check at
+commit `8e064fbb1a7a2247044767131854573f81d223c4`.
+The documentation checkout recorded during the follow-up was
+`5da58f22f70d66b0851e9447979efbef78bb3b3a`.
 
-After restart, list returned Zhou/Z1 followed by Lin/L2.
-Subsequent next commands returned those songs in that order.
+PR #44, updated in commit 37d793b, records the commands and observed
+results. The conclusion is limited to this normal process restart
+scenario; crashes during writes, concurrency, and other round states
+were not established by this check.
 
-This verifies the observed upcoming order and playback continuation
-across that restart scenario. PR #44 records the acceptance evidence.
 
 ## 4. Performance evaluation
 
