@@ -201,7 +201,9 @@ or download the reports. Member C performed the artifact download check.
 PR #44 received a request for changes because the original scenario
 could not distinguish round restoration from rebuilding the queue.
 Commit 37d793b adds the requested distinguishing scenario, commands,
-and observed results. Reviewer confirmation remains pending.
+and observed results. Matthew-tab approved the revised evidence,
+and PR #44 was merged as 63b9263. The reviewer did not independently
+rerun the scenario.
 
 ## 6. Individual contributions
 
@@ -234,7 +236,7 @@ restart acceptance.
 Relevant PRs include #21, #24, #25, #26, #27, #29, #30, #31, #33,
 #34, #35, #37, #38, #40, and #42. Review and gate-demonstration
 evidence includes #36 and #39. PR #45 was approved and merged.
-PR #44 was revised after review and awaits reviewer confirmation.
+PR #44 was revised after review, approved, and merged.
 
 The queue algorithm, queue API implementation, database implementation,
 and performance optimisation are attributed to their respective
