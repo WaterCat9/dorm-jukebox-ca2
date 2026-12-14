@@ -53,7 +53,7 @@ class ReportDocument(BaseDocTemplate):
             topMargin=22 * mm,
             bottomMargin=20 * mm,
             title="Dorm Jukebox CA2 - Final Report",
-            author="WaterCat9, Matthew-tab, yangyawen-nuist",
+            author="WangBoyi, WangZhenyang, YangYawen",
             subject="Software Development Tools CA2 final report",
         )
         frame = Frame(
@@ -115,7 +115,7 @@ def draw_content(canvas, doc: BaseDocTemplate) -> None:
     canvas.drawString(21 * mm, A4[1] - 12 * mm, "Dorm Jukebox CA2 - Final Report")
     canvas.drawRightString(A4[0] - 21 * mm, A4[1] - 12 * mm, "v1.0.0")
     canvas.line(21 * mm, 14 * mm, A4[0] - 21 * mm, 14 * mm)
-    canvas.drawString(21 * mm, 9 * mm, "WaterCat9 | Matthew-tab | yangyawen-nuist")
+    canvas.drawString(21 * mm, 9 * mm, "WangBoyi | WangZhenyang | YangYawen")
     canvas.drawRightString(A4[0] - 21 * mm, 9 * mm, f"Page {doc.page}")
     canvas.restoreState()
 
@@ -423,9 +423,9 @@ def cover_story(styles: dict[str, ParagraphStyle]) -> list[object]:
         Paragraph("Continuous Assessment 2 - Final Report", styles["CoverMeta"]),
         Spacer(1, 24 * mm),
         Paragraph("<b>Team</b>", styles["CoverMeta"]),
-        Paragraph("WaterCat9", styles["CoverMeta"]),
-        Paragraph("Matthew-tab", styles["CoverMeta"]),
-        Paragraph("yangyawen-nuist", styles["CoverMeta"]),
+        Paragraph("WangBoyi", styles["CoverMeta"]),
+        Paragraph("WangZhenyang", styles["CoverMeta"]),
+        Paragraph("YangYawen", styles["CoverMeta"]),
         Spacer(1, 28 * mm),
         Paragraph("<b>Submission tag:</b> v1.0.0", styles["CoverMeta"]),
         Paragraph(

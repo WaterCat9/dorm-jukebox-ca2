@@ -1,6 +1,6 @@
 # Dorm Jukebox CA2 - Final Report
 
-- **Team:** WaterCat9, Matthew-tab, yangyawen-nuist
+- **Team:** WangBoyi, WangZhenyang, YangYawen
 - **Submission tag:** `v1.0.0`
 - **Repository:** <https://github.com/WaterCat9/dorm-jukebox-ca2>
 - **Submitted report:** `CA2_Team_Report_Dorm_Jukebox_v1.0.0.pdf`
@@ -267,7 +267,7 @@ commit. The PDF is `CA2_Team_Report_Dorm_Jukebox_v1.0.0.pdf`.
 
 ## 8. Individual Contribution Statements
 
-### Member A - WaterCat9
+### Member A - WangBoyi
 
 I established the repository workflow, branch protection, project board, and
 English documentation. I designed and maintained the REST contract, including
@@ -285,7 +285,7 @@ The main limitation in my contribution was the first API revision: peer review
 found a missing null field and incomplete database-error mapping. I corrected
 both and added regression coverage before the change was merged.
 
-### Member B - Matthew-tab
+### Member B - WangZhenyang
 
 Member B implemented the fair-rotation rules, active-round continuation,
 mid-round deferral, and atomic queue persistence in PRs #32, #36, and #41.
@@ -300,7 +300,7 @@ CLI, CI, coverage, restart, and final-report changes. The principal limitation
 is that queue performance was measured in a local two-process experiment, not
 under concurrent production load.
 
-### Member C - yangyawen-nuist
+### Member C - YangYawen
 
 My contributions covered CLI argument handling and command dispatch, the
 add/list/remove/next commands, HTTP transport and service integration, and
