@@ -48,3 +48,11 @@ bin/
 *.iml
 .gradle/
 build/
+
+# Generated reports and local runtime state
+/output/
+/tmp/
+*.db
+*.db-shm
+*.db-wal
+.env

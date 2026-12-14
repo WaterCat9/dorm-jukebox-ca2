@@ -1,60 +1,69 @@
 # Run Dorm Jukebox @VERSION@
 
-This release requires a Java 17 runtime or newer. Gradle, Kotlin, a source checkout, and separately installed Java libraries are not required. Runtime libraries are bundled in the JAR.
+This release requires Java 17 or newer. Gradle, Kotlin, a source checkout, and
+separately installed libraries are not required because the runtime is bundled
+in the JAR.
 
 ## Download and verify
 
-Download these assets into one directory:
+Download these files into one directory:
 
-- dorm-jukebox-@VERSION@.jar
-- SHA256SUMS
-- RUNNING.md
+- `dorm-jukebox-@VERSION@.jar`
+- `SHA256SUMS`
+- `RUNNING.md`
 
 On Linux or macOS:
 
-~~~sh
-# Linux
+```sh
 sha256sum --check SHA256SUMS
-# macOS
-shasum -a 256 --check SHA256SUMS
-~~~
+```
 
 On Windows PowerShell:
 
-~~~powershell
+```powershell
 Get-Content .\SHA256SUMS | ForEach-Object {
     $expected, $file = $_ -split '  ', 2
     if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ine $expected) {
         throw "Checksum mismatch: $file"
     }
 }
-~~~
+```
 
-Only run the JAR when both checksum entries match.
+## Start the service
 
-## Run
+```powershell
+$env:PORT = '8080'
+$env:JUKEBOX_DB = Join-Path (Get-Location) 'jukebox.db'
+java -cp .\dorm-jukebox-@VERSION@.jar jukebox.http.SongRequestApiKt
+```
 
-~~~sh
-java -version
-java -jar dorm-jukebox-@VERSION@.jar --help
-java -jar dorm-jukebox-@VERSION@.jar add Lin "Sunny Day"
-java -jar dorm-jukebox-@VERSION@.jar list
-java -jar dorm-jukebox-@VERSION@.jar remove REQUEST_ID
-java -jar dorm-jukebox-@VERSION@.jar next
-~~~
+The service listens on `http://127.0.0.1:8080` by default and stores data in
+`data/jukebox.db` under the working directory when `JUKEBOX_DB` is not set.
 
-Exit codes: 0 for success/help, an empty list, or successful final-song completion; 1 for service/domain/configuration errors (including HTTP 409 QUEUE_EMPTY); and 2 for invalid usage. A 200 next response with currentRequest = null is successful final-song completion; HTTP 409 QUEUE_EMPTY reports a domain error on stderr. Capture the process exit code with $LASTEXITCODE in PowerShell or $? in a POSIX shell.
+## Use the CLI
 
-## Current functionality
+In another terminal in the same directory:
 
-The CLI now uses the HTTP adapter. Start the current service in a separate terminal:
+```powershell
+$env:JUKEBOX_URL = 'http://127.0.0.1:8080'
+java -jar .\dorm-jukebox-@VERSION@.jar --help
+java -jar .\dorm-jukebox-@VERSION@.jar add Lin "Sunny Day"
+java -jar .\dorm-jukebox-@VERSION@.jar list
+java -jar .\dorm-jukebox-@VERSION@.jar remove REQUEST_ID
+java -jar .\dorm-jukebox-@VERSION@.jar next
+```
 
-~~~sh
-java -cp dorm-jukebox-@VERSION@.jar jukebox.http.SongRequestApiKt
-~~~
+Exit codes:
 
-The service defaults to port 8080 and SQLite file data/jukebox.db in its working directory. Configure PORT and JUKEBOX_DB before starting it if needed. The CLI defaults to http://127.0.0.1:8080; set JUKEBOX_URL to an HTTP/HTTPS origin to use another address (PowerShell: $env:JUKEBOX_URL = 'http://127.0.0.1:8080'; POSIX shell: export JUKEBOX_URL=http://127.0.0.1:8080).
+- `0`: success, help, an empty list, or successful final-song completion;
+- `1`: unavailable service, timeout, configuration error, or domain error;
+- `2`: invalid command usage.
 
-Add, remove, list, and next are connected to the real service. The CLI reuses the service's shared request and response models. Automated tests cover the real queue routes and database round restoration. Full packaged CLI acceptance, including a process restart during an active round, remains to be recorded.
+HTTP `409 QUEUE_EMPTY` is a domain error and exits 1. HTTP `200` with no current
+request after `next` means the final song completed successfully.
 
-These instructions describe builds from the current source. The published v0.1.0-alpha.1 is an earlier snapshot without the real queue routes; its published limitations still apply.
+## Known limits
+
+The application is intended for one local service process. It has no user
+authentication and uses SQLite rather than a shared database server. The restart
+acceptance covers a normal stop and restart, not power loss during a write.

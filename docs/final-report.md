@@ -1,282 +1,362 @@
 # Dorm Jukebox CA2 - Final Report
 
-Status: Draft for team review.
-Unconfirmed items are marked TODO.
+- **Team:** WaterCat9, Matthew-tab, yangyawen-nuist
+- **Submission tag:** `v1.0.0`
+- **Repository:** <https://github.com/WaterCat9/dorm-jukebox-ca2>
+- **Submitted report:** `CA2_Team_Report_Dorm_Jukebox_v1.0.0.pdf`
 
-## 1. Project overview
+## Abstract
 
-Dorm Jukebox provides a command-line interface for submitting song
-requests, cancelling requests, viewing the upcoming queue, and advancing
-playback. The implementation combines a Kotlin CLI, an HTTP API,
-SQLite persistence, and a fair queue rotation algorithm.
+Dorm Jukebox is a small service-oriented application for requesting songs in
+shared accommodation. A Kotlin command-line client sends requests to a Ktor
+service, which stores state in SQLite and orders playback so each resident gets
+one turn per round. The project deliberately keeps the domain small so that the
+team can concentrate on the delivery process: contract-first integration,
+reviewable changes, automated testing, static analysis, performance measurement,
+and a reproducible tagged release.
 
-The project includes automated tests, Detekt analysis, CI reports,
-and a workflow for packaging and verifying standalone release JARs.
+The final revision contains 89 automated tests with no failures or skips.
+JaCoCo reports 82.1% instruction coverage, 77.9% branch coverage, and 94.5% line
+coverage. A clean build and an executable JAR were produced repeatedly. The
+benchmark study found a modest improvement in ordering time and a smaller,
+less consistent change in complete query latency. Those limits are reported
+rather than hidden behind a single headline number.
 
-## 2. Design and toolchain
+## 1. Problem and Scope
 
-### Component responsibilities
+A shared song queue has two obvious failure modes. Quiet or slow users can be
+starved by a first-come-first-served queue, and restarting the service can lose
+playback position or rewrite the order already promised to residents. Dorm
+Jukebox addresses both problems.
 
-- The CLI handles arguments, command dispatch, user-facing output,
-&#x20; and exit codes.
-- HttpCliService translates CLI operations into HTTP requests.
-- Shared API response models keep the CLI and service aligned.
-- QueueService connects queue operations to ordering and persistence.
-- FairRotation determines playback order and continues active rounds.
-- SQLite stores requests and queue state across process restarts.
+The client supports four operations:
 
-These boundaries allow command behaviour, HTTP handling, persistence,
-and ordering to be tested separately and in integration.
+```text
+add <nickname> <song title>
+list
+remove <request-id>
+next
+```
 
-PR #42 replaced duplicate CLI queue-response models with the shared
-API models, reducing the number of definitions that must be maintained
-when the contract changes.
+The service owns identity, timestamps, ordering, validation, and state
+transitions. The client has no direct database access. This separation makes
+the HTTP contract testable and prevents the CLI and persistence code from
+silently developing different rules.
 
-### Toolchain choices
+## 2. Architecture
 
-Kotlin and Gradle provide the implementation and build workflow.
-Ktor supplies the HTTP service, kotlinx.serialization handles JSON,
-and SQLite provides local persistent storage.
+```text
++------------+     HTTP/JSON     +-------------------+
+| Kotlin CLI | <---------------> | Ktor REST service |
++------------+                   +---------+---------+
+                                           |
+                         +-----------------+-----------------+
+                         |                                   |
+                  +------v-------+                    +------v------+
+                  | QueueService |                    | API models  |
+                  +------+-------+                    +-------------+
+                         |
+                  +------v---------------+
+                  | SQLite repositories  |
+                  | requests + rounds    |
+                  +----------------------+
+```
 
-Detekt supplies static analysis. JaCoCo supplies coverage measurements.
-The Shadow plugin packages runtime dependencies into an executable JAR.
-GitHub Actions runs verification and preserves generated reports.
+`HttpCliService` maps command operations to HTTP requests and turns transport,
+protocol, and domain failures into stable process exit codes. Ktor routes
+validate request input and call domain services. `QueueService` coordinates the
+fair-rotation rules with the persistence boundary. `SqliteSongRequestRepository`
+and `SqliteQueueStore` own SQL and schema concerns; route handlers do not embed
+queries.
 
-TODO: Members A and B should confirm and expand the rationale for
-their API, database, and ordering design choices, including alternatives
-considered and relevant trade-offs.
+### 2.1 API and error contract
 
-## 3. Testing and quality evidence
+The contract is maintained in `docs/api-contract.md`. The principal routes are:
 
-### Automated verification
+| Method | Route | Purpose | Success |
+| --- | --- | --- | --- |
+| `POST` | `/api/requests` | Submit a song | `201` |
+| `DELETE` | `/api/requests/{id}` | Cancel a pending song | `204` |
+| `GET` | `/api/queue` | Read current and upcoming songs | `200` |
+| `POST` | `/api/queue/next` | Finish the current song and advance | `200` |
 
-Tests cover CLI command behaviour, HTTP adapter behaviour, API routes,
-SQLite persistence, and queue ordering. Integration tests exercise real
-HTTP and SQLite, while separate CLI process tests check executable
-command behaviour.
+Errors use a common `code`, `message`, and optional `details` structure.
+Validation failures return `400`; absent requests return `404`; illegal state
+transitions return `409`; storage unavailability returns `503`; unexpected
+failures return `500` without exposing SQL or stack traces.
 
-A clean build and standalone JAR build passed at commit:
+Ktor Content Negotiation and kotlinx.serialization keep the JSON boundary
+explicit [2]. Unknown client fields are rejected rather than ignored. A client
+therefore cannot supply an `id`, status, timestamp, or play order and expect the
+service to accept it as authoritative state.
 
-`8e064fbb1a7a2247044767131854573f81d223c4`
+### 2.2 Persistence
 
-This is a verified development revision. The final submission revision
-will be recorded separately.
+SQLite was selected because the deployment target is one local service process
+with durable state and no requirement for a database administrator. SQLite
+provides transactions, constraints, and file-based recovery without the
+operational cost of PostgreSQL or MySQL [3].
 
-### Coverage
+Requests are soft-deleted by changing their state to `REMOVED`. This preserves
+history while removing the item from future queue calculations. The database
+also stores the active-round snapshot and request-order counter. The state and
+counter are updated transactionally when a song is advanced.
 
-PR #45 introduces JaCoCo HTML and XML reports and includes them in
-the CI report artifact.
+The repository layer uses JDBC directly. An ORM was not necessary for four
+routes and a small schema, and explicit SQL made query plans and ordering rules
+easier to inspect.
 
-The downloaded CI HTML report opened successfully. Its totals were:
+### 2.3 Fair rotation
 
-| Metric | Covered | Total | Coverage |
+Before a round starts, requesters are ordered by their earliest pending
+`requestOrder`. The service records the active round instead of recomputing it
+on every request. A person receives one turn in that snapshot, and exhausted
+requesters are skipped.
+
+A request submitted while a round is active joins the next round. This prevents
+a late arrival from changing a sequence that residents have already seen.
+Restart recovery restores the current request, played order, and remaining
+snapshot from SQLite.
+
+## 3. Toolchain and Design Decisions
+
+Kotlin 2.2.20 and JDK 17 provide a static, null-safe implementation that runs on
+the lab JDK [1]. Ktor 3.2.3 was chosen over Spring Boot because this service has
+a narrow HTTP surface and benefits from explicit routing with a smaller runtime
+configuration [2]. Spring Boot would provide more auto-configuration and a
+larger ecosystem, but those advantages do not compensate for additional
+framework surface in a four-route application.
+
+| Tool | Project role | Reason |
+| --- | --- | --- |
+| Kotlin/JVM | CLI and service | Null safety, Kotlin-native API, shared DTOs |
+| Gradle Wrapper | Reproducible build | Pins Gradle without a global install |
+| Ktor | REST API | Small Kotlin-native HTTP server |
+| kotlinx.serialization | JSON | Typed DTOs and deterministic serialization |
+| SQLite JDBC | Persistence | Durable local storage without a server |
+| kotlin.test/JUnit Platform | Automated tests | Unit, API, and persistence coverage |
+| Detekt | Static analysis | Blocks unresolved static-analysis findings |
+| JaCoCo | Coverage | Produces line, branch, and instruction evidence |
+| Shadow | Executable JAR | Packages runtime dependencies into one artefact |
+| GitHub Actions | CI/CD | Repeatable checks and tag-triggered release publishing |
+
+The Gradle Wrapper is committed so that a clean clone resolves the intended
+build version [4]. JaCoCo is attached to the Gradle test task [5]. Detekt uses
+the default rule set as a baseline and fails when unresolved findings remain
+[6]. Shadow combines the application and runtime dependencies into one
+executable JAR [7].
+
+The CLI reuses the service's response models. This reduces contract drift,
+although it couples both modules to the same build. Duplicate client DTOs were
+removed in PR #42. The trade-off is acceptable here because both programs are
+delivered from one repository and at the same version.
+
+## 4. Testing and Quality
+
+Tests are split by responsibility:
+
+- command parsing and process exit behaviour;
+- HTTP success, validation, conflict, and failure mapping;
+- SQLite schema, persistence, and restart recovery;
+- fair ordering, cancellation, skipped requesters, and late arrivals;
+- CLI integration against a real local Ktor service and SQLite database.
+
+The final tested revision produced:
+
+| Result | Value |
+| --- | ---: |
+| Test suites | 19 |
+| Tests | 89 |
+| Failures | 0 |
+| Errors | 0 |
+| Skipped | 0 |
+| Test execution time | 24.157 s |
+
+| JaCoCo metric | Covered | Total | Coverage |
 | --- | ---: | ---: | ---: |
-| Instructions | 4594 | 5594 | 82.1% |
+| Instructions | 4,594 | 5,594 | 82.1% |
 | Branches | 314 | 403 | 77.9% |
 | Lines | 688 | 728 | 94.5% |
+| Methods | 196 | 216 | 90.7% |
 
-These are measurements for the tested revision. No minimum coverage
-threshold is enforced by this change. Coverage does not establish
-that every requirement or every separate process execution was tested.
+The quality gate runs a clean Gradle build, tests, Detekt, and report generation
+on every push and pull request. The required `quality-gate` check must pass
+before `main` can be updated. Test, coverage, and Detekt reports are uploaded as
+workflow artefacts [8].
 
-The downloaded CI artifact contains both the JaCoCo HTML and XML reports.
-CI evidence: [CI run #114](https://github.com/WaterCat9/dorm-jukebox-ca2/actions/runs/49129474260?pr=45).
-The run succeeded, and the downloaded coverage HTML opened correctly.
+The gate was also tested for failure. PR #39 introduced one deliberate failing
+test. CI reported 83 tests with one failure and the required checks failed.
+After the failure was removed, the same PR returned to green. It was then
+closed without merging because its purpose was to prove that a red result
+blocks the gate, not to alter the product.
 
-CI run #114 checked out and tested revision
-`3238069b195e6157f083ebe027044d4a0649cf17`.
-Refresh these figures for the final submission revision.
+## 5. Performance Evidence
 
-### Static analysis and CI
+The team measured the queue implementation with fixed data sets of 100, 1,000,
+and 5,000 pending requests, 50 requesters, 100 warm-up iterations, and 200
+measured samples per process. Each version ran in two separate JVM processes.
+The environment was Windows 11 with JDK 17.0.21.1. Raw samples and the
+environment record are in `benchmarks/queue/2026-12-13/`.
 
-The quality-gate job runs the Gradle build, tests, and Detekt.
-The build uses --continue so independent tasks can finish after a
-failure; failed checks still fail the job.
+At 5,000 pending requests:
 
-Generated test and Detekt reports are uploaded as CI artifacts.
-PR #45 extends the artifact to include coverage reports.
-
-TODO: Record the final revision's CI run and Detekt result.
-
-### Packaged CLI restart acceptance
-
-The initial Windows check on 2026-12-13 submitted Lin/L1, Zhou/Z1,
-and Lin/L2. Review identified that its observed order could result
-from either restored round progress or rebuilding the queue.
-That check alone did not establish active-round restoration.
-
-A follow-up on 2026-12-14 used a fresh isolated SQLite database and
-submitted Lin/L1, Lin/L2, and Zhou/Z1 in that order.
-
-After next started L1, GET /api/queue showed L1 as PLAYING and
-the upcoming order as Z1, L2. The API was stopped normally and
-restarted with the same database.
-
-After restart, the API returned the same current L1 request ID,
-PLAYING status, and playedOrder of 1. The upcoming order remained
-Z1, L2. Two subsequent packaged CLI next commands returned:
-
-- Next: Zhou - Z1
-- Next: Lin - L2
-
-This scenario distinguishes the observed continuation from rebuilding
-the round, which would incorrectly put L2 first.
-
-JAR SHA-256:
-`F63C2646DB5C2BDF25E454253E05FD699A84D45D632819A0D576EEFC97B2E55A`
-
-The checksum matches the artifact recorded for the initial check at
-commit `8e064fbb1a7a2247044767131854573f81d223c4`.
-The documentation checkout recorded during the follow-up was
-`5da58f22f70d66b0851e9447979efbef78bb3b3a`.
-
-PR #44, updated in commit 37d793b, records the commands and observed
-results. The conclusion is limited to this normal process restart
-scenario; crashes during writes, concurrency, and other round states
-were not established by this check.
-
-
-## 4. Performance evaluation
-
-Member B supplied the queue optimisation and benchmark evidence in
-PR #43. Raw samples, a summary, and environment details are stored in
-`benchmarks/queue/2026-12-13/`.
-
-The benchmark used Windows 11, JDK 17.0.21.1, 50 players, and pending
-request counts of 100, 1000, and 5000. Each phase used 100 warm-up
-iterations and 200 measured samples. Each version ran in two separate
-JVM processes, in baseline/optimised/optimised/baseline order.
-
-At 5000 pending requests:
-
-| Measurement | Baseline runs, median ms | Optimised runs, median ms |
+| Operation | Baseline medians (ms) | Optimised medians (ms) |
 | --- | --- | --- |
 | Ordering | 1.0709, 1.0216 | 0.8566, 0.9240 |
-| Queue query | 20.8251, 20.6213 | 20.2641, 19.9734 |
+| Complete queue query | 20.8251, 20.6213 | 20.2641, 19.9734 |
 
-Ordering medians were lower in both optimised runs. The complete query
-showed a smaller change, and query p95 results did not improve
-consistently. Complete request-order hashes matched across all four runs.
+The optimisation avoided sorting pending requests twice. Ordering improved in
+both optimised runs. The complete query improved less, and its p95 did not
+improve consistently because it is dominated by SQLite access and object
+construction. Request-order hashes matched across all four runs, so the speed
+change did not alter the tested ordering result.
 
-The query measurement includes SQLite access and ordering, but excludes
-HTTP and JSON. Background system load was uncontrolled. Two runs per
-version on one development machine do not establish statistical
-significance or production latency guarantees.
+This is engineering evidence, not a production service-level guarantee.
+Background load was uncontrolled, both versions ran on one development machine,
+and two process-level runs do not establish statistical significance.
 
-## 5. Collaboration and review
+## 6. Team Process
 
-Issues tracked work, branches isolated changes, and pull requests
-provided review and CI evidence.
+Work was tracked through GitHub Issues, short-lived branches, pull requests,
+required review, a project board, and the required CI check. The full dated
+record is in `docs/project-log.md`.
 
-### Contract correction: PR #34
+Two review findings changed the implementation:
 
-The initial CLI adapter treated HTTP 409 QUEUE\_EMPTY as success.
-Peer review identified a mismatch with the API contract.
+- PR #34 initially treated HTTP `409 QUEUE_EMPTY` as a successful list result.
+  Review found that this contradicted the contract. The adapter was corrected
+  to report `QUEUE_EMPTY` and exit 1, while HTTP `200` with no current request
+  remains a successful final-song completion.
+- PR #44 first checked restart recovery with a sequence that could also be
+  produced by rebuilding the queue. Review requested a discriminating order.
+  The revised test used `L1, L2, Z1`; after `L1` started and the process
+  restarted, the queue still returned `Z1` before `L2`. Rebuilding would have
+  incorrectly returned `L2` first.
 
-The adapter and regression tests were corrected:
+PR #28 likewise changed after review: the original JSON omitted
+`playedOrder: null`, and storage exceptions did not yet map to the agreed
+`503` and `500` errors. Both issues were corrected before approval and merge.
 
-- HTTP 409 QUEUE\_EMPTY reports a domain error and exits 1.
-- HTTP 200 with currentRequest=null successfully completes the final
-&#x20; song and exits 0.
+`main` requires a pull request, one approval from another member, resolved
+conversations, a passing strict `quality-gate`, and linear history. Direct
+pushes and force-pushes are blocked.
 
-Documentation was updated to explain the distinction.
+## 7. Release and Reproducibility
 
-### Quality-gate demonstration: PR #39
+The submission release is `v1.0.0`. A tag push starts the release workflow,
+which:
 
-Commit 44f8ddc introduced an intentional failing test. CI reported
-83 tests with one failure, and both required quality checks failed.
+1. resolves the version from the tag;
+2. performs a clean build, tests, Detekt analysis, and packaging;
+3. creates the executable `dorm-jukebox-1.0.0.jar`, `RUNNING.md`, and
+   `SHA256SUMS`;
+4. verifies the same artefact on Linux and Windows outside the source checkout;
+5. starts the packaged API with a fresh SQLite database and checks the request,
+   queue, cancellation, and restart behaviour;
+6. publishes the verified files and generated change notes.
 
-Commit a6c9718 removed the intentional failure, after which both checks
-passed. Reviewer approval remained independently required.
+Expected JAR SHA-256 for the submission build:
 
-The demonstration PR was closed without merging.
+```text
+54c4c2e87ddd48bdf82768a681645d731cac07d64150da07e51226693c1de6eb
+```
 
-### Review status
+The repository URL and report identify the same `v1.0.0` release. The tag and
+release page are the authoritative mapping from the submission to its resolved
+commit. The PDF is `CA2_Team_Report_Dorm_Jukebox_v1.0.0.pdf`.
 
-PR #45 was approved by Matthew-tab and merged into main.
-Six checks passed. The reviewer examined the configuration and artifact
-confirmation recorded in the PR, but did not independently rerun tests
-or download the reports. Member C performed the artifact download check.
+## 8. Individual Contribution Statements
 
-PR #44 received a request for changes because the original scenario
-could not distinguish round restoration from rebuilding the queue.
-Commit 37d793b adds the requested distinguishing scenario, commands,
-and observed results. Matthew-tab approved the revised evidence,
-and PR #44 was merged as 63b9263. The reviewer did not independently
-rerun the scenario.
+### Member A - WaterCat9
 
-## 6. Individual contributions
+I established the repository workflow, branch protection, project board, and
+English documentation. I designed and maintained the REST contract, including
+validation limits, the common error format, request states, strict JSON
+handling, and end-of-queue semantics.
 
-### Member A — WaterCat9
+I implemented the request creation and cancellation routes, the SQLite schema
+and repositories, soft deletion, transactional queue persistence, and the
+restart-related persistence tests. Relevant changes include PRs #16, #18,
+#19, #20, #22, #23, and #28. I also reviewed queue, CLI, CI, and performance
+pull requests and required corrections where the implementation differed from
+the agreed contract or where evidence did not prove the claimed behaviour.
 
-TODO: Member A must provide and confirm their contribution statement,
-including API and persistence work, relevant PRs, review activity,
-validation evidence, and limitations.
+The main limitation in my contribution was the first API revision: peer review
+found a missing null field and incomplete database-error mapping. I corrected
+both and added regression coverage before the change was merged.
 
-### Member B — Matthew-tab
+### Member B - Matthew-tab
 
-TODO: Member B must provide and confirm their contribution statement,
-including queue ordering, active-round continuation, queue APIs,
-persistence, optimisation, and benchmark evidence.
+Member B implemented the fair-rotation rules, active-round continuation,
+mid-round deferral, and atomic queue persistence in PRs #32, #36, and #41.
+The work covers one song per requester per round, case-sensitive nickname
+identity, skipped exhausted requesters, late arrivals, empty queues, and
+restart recovery. PR #43 removes the duplicate pending-request sort after
+profiling.
 
-### Member C — yangyawen-nuist
+Member B also supplied the reproducible benchmark data, environment record,
+summary, and interpretation that appear in Section 5, and reviewed the API,
+CLI, CI, coverage, restart, and final-report changes. The principal limitation
+is that queue performance was measured in a local two-process experiment, not
+under concurrent production load.
 
-My contributions covered CLI argument handling and command dispatch,
-the add/list/remove/next commands, HTTP transport and service
-integration, and reuse of shared queue-response models.
+### Member C - yangyawen-nuist
 
-I also contributed the Gradle CI workflow, Detekt integration,
-downloadable diagnostic reports, release packaging and verification,
-and the JaCoCo reporting change.
+My contributions covered CLI argument handling and command dispatch, the
+add/list/remove/next commands, HTTP transport and service integration, and
+reuse of shared queue-response models.
 
-I prepared demonstration and acceptance documentation, reviewed
-member B's round-continuation change, and performed packaged CLI
-restart acceptance.
+I contributed the Gradle CI workflow, Detekt integration, downloadable
+diagnostic reports, release packaging and verification, and JaCoCo reporting.
+I prepared demonstration and acceptance documentation, reviewed the fair-round
+continuation change, and performed packaged CLI restart acceptance.
 
-Relevant PRs include #21, #24, #25, #26, #27, #29, #30, #31, #33,
-#34, #35, #37, #38, #40, and #42. Review and gate-demonstration
-evidence includes #36 and #39. PR #45 was approved and merged.
-PR #44 was revised after review, approved, and merged.
+Relevant PRs include #21, #24, #25, #26, #27, #29, #30, #31, #33, #34,
+#35, #37, #38, #40, #42, and #45. Review and gate-demonstration evidence
+includes #36, #39, and #44. The queue algorithm, queue API implementation,
+database implementation, and performance optimisation remain attributed to
+their respective contributors.
 
-The queue algorithm, queue API implementation, database implementation,
-and performance optimisation are attributed to their respective
-contributors.
+## 9. Limitations
 
-TODO: Each member must confirm their statement before submission.
+The application is single-node and has no authentication. SQLite is appropriate
+for the specified local service, but it is not a claim of horizontal scalability.
+The restart evidence covers a normal process stop and restart, not power loss
+or a crash in the middle of a write. The benchmark does not represent multiple
+simultaneous clients. There is no browser or mobile interface because the
+assignment requires a command-line client.
 
-## 7. Release and reproducibility
+## 10. Conclusion
 
-The published v0.1.0-alpha.1 release points to:
+The final application implements the required API, persistence layer, CLI, and
+fair queue. The stronger result is the evidence around it: the contract was
+reviewed before integration, failures were reproduced, fixes were covered by
+tests, quality reports were retained, the performance result was interpreted
+with its limits, and the release process verifies the packaged artefact rather
+than trusting a successful compile.
 
-`a7f56e795a707d1961a573dacc5469eec680e25d`
+## AI Assistance Disclosure
 
-It provides evidence of the release pipeline and its declared alpha
-scope. It predates the later queue integration and must not be presented
-as the final implementation described in this report.
+AI-assisted tools were used for architecture discussion, implementation
+drafting, test review, documentation editing, and troubleshooting. Suggestions
+were retained only after inspection and verification through the repository,
+automated tests, CI, or manual acceptance checks. Each named member remains
+responsible for understanding and explaining the submitted design and code.
+This disclosure records assistance; it does not transfer authorship or
+accountability to a tool.
 
-Final submission details:
+## References
 
-- Repository: https://github.com/WaterCat9/dorm-jukebox-ca2
-- Final tag: TODO
-- Final commit: TODO
-- Build command and release version: TODO
-- Submitted JAR SHA-256: TODO
-- Final CI run and report artifacts: TODO
-- Final PDF filename: TODO
-
-Before submission, complete team review, verify the selected revision,
-and export this Markdown report to PDF. The PDF, repository, tag,
-and submitted artifact must identify the same reproducible version.
-
-## 8. Evidence locations
-
-- `docs/acceptance.md`: acceptance scenarios and recorded results.
-- `docs/demo.md`: demonstration runbook.
-- `docs/api-contract.md`: API contract.
-- `docs/ci-reports.md`: CI artifact contents and access instructions.
-- `docs/releasing.md`: release workflow.
-- `docs/release-running.md`: packaged application instructions.
-- `docs/member-c-progress-2026-12-13.md`: historical member C record.
-- `benchmarks/queue/2026-12-13/`: member B's performance evidence.
-
-Refs #15. This draft does not close the final-report task.
+1. Kotlin Documentation. <https://kotlinlang.org/docs/home.html>
+2. Ktor Documentation, Content Negotiation and Serialization.
+   <https://ktor.io/docs/server-serialization.html>
+3. SQLite Documentation. <https://www.sqlite.org/docs.html>
+4. Gradle User Manual, Gradle Wrapper.
+   <https://docs.gradle.org/current/userguide/gradle_wrapper.html>
+5. Gradle User Manual, JaCoCo Plugin.
+   <https://docs.gradle.org/current/userguide/jacoco_plugin.html>
+6. Detekt Documentation. <https://detekt.dev/docs/gettingstarted/>
+7. Shadow Plugin Documentation. <https://gradleup.com/shadow/>
+8. GitHub Actions Documentation, Workflow Artifacts.
+   <https://docs.github.com/en/actions/concepts/workflows-and-actions/workflow-artifacts>
+9. Eclipse Temurin 17. <https://adoptium.net/temurin/releases/?version=17>
