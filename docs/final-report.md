@@ -193,9 +193,15 @@ The demonstration PR was closed without merging.
 
 ### Review status
 
-At draft preparation, PR #44 and PR #45 had passing checks and were
-awaiting review. Their final review and merge outcomes must be recorded
-before this report is finalised.
+PR #45 was approved by Matthew-tab and merged into main.
+Six checks passed. The reviewer examined the configuration and artifact
+confirmation recorded in the PR, but did not independently rerun tests
+or download the reports. Member C performed the artifact download check.
+
+PR #44 received a request for changes because the original scenario
+could not distinguish round restoration from rebuilding the queue.
+Commit 37d793b adds the requested distinguishing scenario, commands,
+and observed results. Reviewer confirmation remains pending.
 
 ## 6. Individual contributions
 
@@ -226,9 +232,9 @@ member B's round-continuation change, and performed packaged CLI
 restart acceptance.
 
 Relevant PRs include #21, #24, #25, #26, #27, #29, #30, #31, #33,
-\#34, #35, #37, #38, #40, and #42. Review and gate-demonstration
-evidence includes #36 and #39. PRs #44 and #45 await review at
-draft preparation.
+#34, #35, #37, #38, #40, and #42. Review and gate-demonstration
+evidence includes #36 and #39. PR #45 was approved and merged.
+PR #44 was revised after review and awaits reviewer confirmation.
 
 The queue algorithm, queue API implementation, database implementation,
 and performance optimisation are attributed to their respective
