@@ -80,7 +80,10 @@ threshold is enforced by this change. Coverage does not establish
 that every requirement or every separate process execution was tested.
 
 TODO: Confirm that the downloaded artifact also contains the XML report.
-Record the CI run URL and its tested commit.
+CI evidence: [CI run #114](https://github.com/WaterCat9/dorm-jukebox-ca2/actions/runs/49129474260?pr=45).
+The run succeeded, and the downloaded coverage HTML opened correctly.
+
+TODO: Record the exact revision checked out by this pull-request run.
 Refresh these figures for the final submission revision.
 
 ### Static analysis and CI
