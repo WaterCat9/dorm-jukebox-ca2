@@ -53,7 +53,7 @@ class ReportDocument(BaseDocTemplate):
             topMargin=22 * mm,
             bottomMargin=20 * mm,
             title="Dorm Jukebox CA2 - Final Report",
-            author="WangBoyi, WangZhenyang, YangYawen",
+            author="WangZhenyang",
             subject="Software Development Tools CA2 final report",
         )
         frame = Frame(
@@ -206,7 +206,7 @@ def build_styles() -> dict[str, ParagraphStyle]:
             textColor=INK,
             leftIndent=0,
             firstLineIndent=0,
-            spaceBefore=4,
+            spaceBefore=1,
         ),
         "TOC1": ParagraphStyle(
             "TOC1",
@@ -216,6 +216,7 @@ def build_styles() -> dict[str, ParagraphStyle]:
             leading=13,
             textColor=MUTED,
             leftIndent=14,
+            spaceBefore=1,
             firstLineIndent=0,
         ),
         "ContentsTitle": ParagraphStyle(
@@ -423,16 +424,18 @@ def cover_story(styles: dict[str, ParagraphStyle]) -> list[object]:
         Spacer(1, 24 * mm),
         Paragraph("<b>Team</b>", styles["CoverMeta"]),
         Paragraph("WangBoyi", styles["CoverMeta"]),
-        Paragraph("WangZhenyang", styles["CoverMeta"]),
+        Paragraph("WangZhenyang (Team Leader)", styles["CoverMeta"]),
         Paragraph("YangYawen", styles["CoverMeta"]),
-        Spacer(1, 28 * mm),
+        Spacer(1, 12 * mm),
+        Paragraph("Report written by WangZhenyang", styles["CoverMeta"]),
+        Spacer(1, 8 * mm),
         Paragraph("<b>Submission tag:</b> v1.0.0", styles["CoverMeta"]),
         Paragraph(
             '<b>Repository:</b> <link href="https://github.com/WaterCat9/dorm-jukebox-ca2" '
             'color="#244A6B">WaterCat9/dorm-jukebox-ca2</link>',
             styles["CoverMeta"],
         ),
-        Paragraph("14 December 2026", styles["CoverMeta"]),
+        Paragraph("15 December 2026", styles["CoverMeta"]),
     ]
 
 

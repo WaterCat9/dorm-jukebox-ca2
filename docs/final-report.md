@@ -1,26 +1,28 @@
 # Dorm Jukebox CA2 - Final Report
 
-- **Team 11:** WangBoyi, WangZhenyang (Team Leader), YangYawen
+- **Team:** WangBoyi, WangZhenyang (Team Leader), YangYawen
+- **Report written by:** WangZhenyang
 - **Module:** Software Development Tools, Continuous Assessment 2
-- **Report date:** 14 December 2026
-- **Planned submission tag:** `v1.0.0`
+- **Report date:** 15 December 2026
+- **Submission tag:** `v1.0.0` (commit `d86ac27`)
 - **Repository:** <https://github.com/WaterCat9/dorm-jukebox-ca2>
+- **Release:** <https://github.com/WaterCat9/dorm-jukebox-ca2/releases/tag/v1.0.0>
 - **Report file:** `CA2_Team_Report_Dorm_Jukebox_v1.0.0.pdf`
 
 ## Abstract
 
-We built Dorm Jukebox so that residents in shared accommodation could take
-turns choosing what to play. Residents use a Kotlin command-line client to
-request songs. A Ktor service gives each person one turn per round and saves
-the playback order in SQLite so that the queue survives a restart.
+Dorm Jukebox lets residents in shared accommodation take turns choosing
+music. They request songs through a Kotlin command-line client. A Ktor
+service gives each resident one turn per round and saves the current round
+in SQLite so that playback can resume in the right order after a restart.
 
-We kept the application small enough to follow a change from the API contract
-through implementation, review, testing and release. All 89 tests passed, and
-JaCoCo reported 82.1% instruction coverage, 77.9% branch coverage and 94.5%
-line coverage. We built the executable JAR from scratch several times.
-Removing a redundant sort made ordering faster in both benchmark runs,
-although the improvement in overall query time was smaller and less
-consistent.
+We tested fairness by restarting the service partway through a round and
+checking whose song played next. All 89 automated tests passed. JaCoCo
+reported 82.1% instruction coverage, 77.9% branch coverage and 94.5% line
+coverage. In two local comparisons with 5,000 pending requests, removing a
+redundant sort reduced median ordering time by 20.0% and 9.6%. Median time
+for the full queue query fell by 2.7% and 3.1%, respectively. Two runs per
+version were too few to establish statistical significance.
 
 ## 1. Problem and Scope
 
@@ -194,10 +196,10 @@ and report generation. We upload the test, coverage and Detekt reports as
 workflow artefacts [8]. The `quality-gate` check must pass before a change can
 merge into `main`.
 
-Earlier in the project, we deliberately introduced a failing test in PR #39
-to check whether the quality gate would block a merge. One of the 83 tests
-in that run failed as intended. After we removed it, the pipeline passed
-again. All 89 tests passed in the later build recorded in PR #46.
+In PR #39, we deliberately made one of the 83 tests in that build fail to
+check that the quality gate blocked the merge. The pipeline passed again
+once we removed the failing test. By the time we built the release candidate
+for PR #46, the suite contained 89 tests, all of which passed.
 
 ## 5. Performance Evidence
 
@@ -229,21 +231,22 @@ under production load.
 
 ## 6. Team Process
 
-How could we give everyone a fair turn? How could we tell whether the service
-kept its place after a restart? We used those questions to connect the API
-design and implementation with the tests we ran and the scenarios we chose for
-the demonstration.
+When we first planned the project, it was easy to agree that everyone should
+get a turn. The harder question was what should happen if the service
+stopped halfway through a round. WangZhenyang used that question to organise
+our work, from the rules we agreed on for the API to the restart test we
+chose for the demonstration.
 
-WangZhenyang led the planning and coordinated our day-to-day work. We agreed
-on the API contract early so that WangBoyi could work on the service and
-SQLite storage, WangZhenyang on the queue, and YangYawen on the CLI and
-delivery pipeline. We used daily check-ins to work out which tasks depended on
-one another and what each of us needed to do next.
+WangBoyi built the REST service and SQLite storage, WangZhenyang implemented
+the queue, and YangYawen developed the CLI and delivery pipeline. We agreed
+on the API early so we could work in parallel. Whenever a change affected
+more than one component, WangZhenyang brought the people involved together
+to agree on the expected behaviour.
 
-We tracked tasks through GitHub Issues and the project board, worked on
-short-lived branches and reviewed each other's pull requests. We recorded
-project milestones in `docs/project-log.md`. Our reviews were especially
-useful when two parts of the application had to agree on what a result meant.
+We tracked tasks on the GitHub project board and recorded decisions in
+`docs/project-log.md`. Reviewing each other’s pull requests helped us catch
+a few cases where the service and client interpreted the same response
+differently.
 
 In PR #28, we found that the API omitted `playedOrder: null` from newly
 created requests and did not map storage failures to the agreed `503` and
@@ -255,39 +258,40 @@ empty listing. We changed the client to report `QUEUE_EMPTY` and exit with
 code 1. Finishing the last song still succeeds because the service returns
 `200` with `currentRequest` set to `null`.
 
-In PR #44, we revised the restart check so that we could tell whether the
-service had restored the active round. We submitted `L1` and `L2` for Lin,
-then `Z1` for Zhou. Once `L1` started, we restarted the service. It kept `L1`
-playing and put `Z1` ahead of `L2`, as promised. Rebuilding the round from
-pending requests would have put `L2` first.
+In PR #44, WangZhenyang suggested a way to tell whether the service had
+actually saved the round. Lin requested `L1` and `L2`, then Zhou requested
+`Z1`. We restarted the service while `L1` was playing. When we advanced the
+queue, `Z1` came next. Had the service rebuilt the round from the pending
+requests, Lin would have had a second turn with `L2`.
 
-We protect `main` by requiring a pull request, approval from another member,
-resolution of all review conversations, a passing strict `quality-gate` check
-and a linear history. We block direct pushes and force-pushes.
+We protect `main` by blocking direct pushes and requiring a linear history.
+Each pull request needs a peer’s approval, a passing `quality-gate` check
+and no unresolved review comments.
 
 ## 7. Release and Reproducibility
 
-We plan to tag the reviewed commit as `v1.0.0` for submission. Pushing the
-tag will start the release workflow.
+We rehearsed the release process with `v0.1.0-alpha.1`. After we merged PR
+#46, GitHub Actions built, verified and published `v1.0.0` from commit
+`d86ac27` in release run 25. The workflow ran the following steps.
 
-1. Read the version from the tag.
-2. Run a clean build, tests and Detekt analysis, then package the application.
+1. Read the version from the tag and check that the commit is on `main`.
+2. Run a clean build, the tests and Detekt, then package the application.
 3. Produce `dorm-jukebox-1.0.0.jar`, `RUNNING.md` and `SHA256SUMS`.
-4. Verify the same artefact on Linux and Windows outside the source checkout.
-5. Start the packaged API with a fresh SQLite database and check requests,
-   queue order, cancellation and restart behaviour.
-6. Publish the verified files and automatically generated change notes.
+4. Verify the same JAR on Linux and Windows outside the source checkout.
+5. Start the API with a fresh SQLite database and check requests, queue order,
+   cancellation and restart behaviour.
+6. Publish the verified files and release notes on GitHub.
 
-PR #46 records this SHA-256 for the candidate build of `dorm-jukebox-1.0.0.jar`.
+The published SHA-256 digest for `dorm-jukebox-1.0.0.jar` matches the one in
+PR #46.
 
 ```text
 54c4c2e87ddd48bdf82768a681645d731cac07d64150da07e51226693c1de6eb
 ```
 
-We rehearsed the workflow with `v0.1.0-alpha.1`. The `v1.0.0` release is still
-pending. After publication, we will check the tag against the reviewed commit,
-verify the downloaded JAR against `SHA256SUMS`, compare its digest with the
-candidate above and run it outside the checkout using `RUNNING.md`.
+Download the three files together. Check the JAR against `SHA256SUMS`, then
+follow `RUNNING.md` to start the service and run the CLI with Java 17 or
+later.
 
 ## 8. Individual Contribution Statements
 
@@ -311,42 +315,43 @@ both and added regression coverage before the change was merged.
 
 ### Member B - WangZhenyang (Team Leader)
 
-As team leader, I planned the project from the initial design through to the
-final demonstration. I used the coursework brief to decide what each stage
-would cover, from defining the API and building the queue to testing the
-integrated application, measuring performance and preparing the release. I
-broke that plan down into tasks and assigned them across the team.
+As team leader, I planned the project, designed the experiments and divided
+the work among the three of us. For each stage, I worked backwards from what
+we wanted to demonstrate. To show that everyone got a fair turn, for
+example, we needed to test what happened when a song was cancelled or the
+service restarted halfway through a round.
 
-Much of my day-to-day coordination happened outside GitHub. I checked in with
-each teammate daily to find out what they had finished and where they needed
-help. I followed up on outstanding tasks, adjusted assignments as priorities
-changed and brought people together when a decision affected more than one
-part of the application.
+Most of the day-to-day coordination happened outside GitHub. I checked in
+with both teammates every day to see what they had finished and where they
+needed help. Those conversations helped me decide which tasks to follow up
+on, when to change priorities and when to reassign work.
 
-For example, I raised a question about what should happen if someone cancelled
-their only pending song and requested another during the same round. Saving
-the names and the next turn alone would let the new song slip into the current
-round after a restart. I proposed saving the highest request number at the
-start of the round so that we could apply the same rule before and after a
-restart.
+One issue we had to settle was whether someone could keep their turn by
+cancelling their only song and immediately requesting another. I proposed
+saving the highest request number at the start of each round. That gave us a
+clear cut-off for new songs, even after a restart.
 
-In PRs #32, #36 and #41, I implemented fair rotation and the endpoints for
-viewing the queue and advancing playback. Each resident gets one turn per
-round. New requests wait for the next round, and the service skips anyone with
-no eligible songs left. I made sure the service saves playback changes and the
-position in the round in a single transaction. I also wrote tests for
-case-sensitive nicknames, empty queues and recovery after a restart.
+I put that rule into practice in the rotation algorithm and the endpoints
+for viewing and advancing the queue (PRs #32, #36 and #41). I made sure the
+service saved the current song and the position in the round in a single
+transaction. My tests covered case-sensitive nicknames, empty queues and
+restart recovery.
 
-I reviewed changes to the API, persistence layer, CLI, CI pipeline, coverage
-reports and acceptance checks, as well as the draft report. In PR #44, I
-spotted that the original restart check could pass even if the service had
-lost its place. I asked the team to try the sequence described in Section 6,
-which would produce a different result if the service rebuilt the queue.
+I reviewed changes to the API, storage layer, CLI and CI pipeline. When I
+looked at the restart test in PR #44, I realised it could pass even if the
+service had forgotten whose turn came next. I asked the team to try the
+sequence in Section 6.
 
-I ran the benchmarks in Section 5 and removed a redundant sort in PR #43. I
-recorded the environment, raw timings and results so that others could repeat
-the comparison. My measurements covered two local JVM runs per version and did
-not test concurrent clients.
+For the benchmarks, I timed the ordering step separately from the full
+query. Removing a redundant sort in PR #43 sped up ordering, but the full
+query still had to read from SQLite. That helped explain the smaller gain of
+about 3% overall.
+
+I wrote the final team report. Once I had a complete draft, I asked WangBoyi
+and YangYawen for their individual contribution statements. I incorporated
+their statements and checked the figures against our test and benchmark
+records. In the final analysis, I explained why two runs per version on a
+single machine were too few to predict performance under load.
 
 ### Member C - YangYawen
 
@@ -380,12 +385,12 @@ both the cost and the correctness of serialising queue updates.
 
 ## 10. Conclusion
 
-We built a jukebox that gives each resident a turn and preserves the order of
-an active round across a restart. One of the most useful lessons came from
-testing that second requirement. Seeing the same queue before and after a
-restart told us very little until we chose a sequence that would expose a lost
-turn. We applied the same principle to delivery by deliberately testing a
-failed quality gate and checking the packaged JAR outside the source checkout.
+The most useful test we ran was also one of the simplest. We stopped the
+service during Lin’s first song and checked that Zhou still had the next
+turn when it restarted. Choosing a sequence where the wrong implementation
+would give a different answer made that result meaningful. We used the same
+idea in CI when we deliberately broke a test to see whether the quality gate
+would stop a merge.
 
 ## AI Assistance Disclosure
 

@@ -2,7 +2,8 @@
 
 - **Final product version:** `v1.0.0`
 - **Final source of truth:** the tagged commit and GitHub Release
-- **Last verification date:** 2026-12-14
+- **Local build and test record:** 2026-12-14
+- **Release verification:** 2026-12-15
 
 ## Automated verification
 
@@ -42,8 +43,8 @@ test-runner issue caused by the Chinese path used for development.
 | Empty queue returns `409 QUEUE_EMPTY` and exit 1 | CLI integration test | PASS |
 | Failed quality gate blocks merge | PR #39 red and green runs | PASS |
 | Performance evidence | Member B benchmark record | PASS |
-| Tagged release pipeline | `v0.1.0-alpha.1` end-to-end rehearsal | PASS |
-| Final `v1.0.0` release | Tag-triggered workflow and published assets | VERIFIED AT RELEASE |
+| Pipeline rehearsal | `v0.1.0-alpha.1` tested the release process before the product was complete | PASS |
+| Final `v1.0.0` release | [Release run 25](https://github.com/WaterCat9/dorm-jukebox-ca2/actions/runs/49517975774) for `d86ac27` and [published assets](https://github.com/WaterCat9/dorm-jukebox-ca2/releases/tag/v1.0.0) | PASS |
 
 ## Distinguishing restart evidence
 
@@ -78,13 +79,11 @@ claimed as completed by this repository record.
 
 ## Release verification
 
-The final release workflow must verify the same uploaded artefact on Linux and
-Windows, outside the source checkout, before publishing it. The release page
-contains:
+On 15 December 2026, the `v1.0.0` tag triggered release run 25 for commit
+`d86ac27`. The workflow packaged the JAR once and verified the same artefact
+on Ubuntu and Windows outside the source checkout. Both checks passed before
+GitHub Actions published the release.
 
-- `dorm-jukebox-1.0.0.jar`
-- `SHA256SUMS`
-- `RUNNING.md`
-- generated change notes
-
-The expected JAR digest for the tested source is recorded in the final report.
+The release includes `dorm-jukebox-1.0.0.jar`, `SHA256SUMS`, `RUNNING.md`
+and the release notes. The published JAR's SHA-256 matches the candidate
+digest recorded in PR #46 and [Section 7 of the report](final-report.md#7-release-and-reproducibility).
