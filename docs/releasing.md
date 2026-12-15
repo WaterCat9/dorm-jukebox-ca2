@@ -1,6 +1,8 @@
 # Tagged releases
 
-Issue #12 tracks the release workflow and its end-to-end acceptance evidence. This change prepares the pipeline; a verified tag-triggered run and an actual published-asset check are still needed before the issue can close.
+Issue #12 tracks the release workflow and its end-to-end acceptance evidence.
+The limited `v0.1.0-alpha.1` release exercised the complete pipeline before the
+final queue implementation. `v1.0.0` is the submission release.
 
 ## Pipeline
 
@@ -28,11 +30,16 @@ The project uses Shadow 9.2.2 because that line supports Gradle 8.14 and Java 17
 
 ## Publishing a version
 
-First complete the functional acceptance criteria, merge and review the release workflow on main, and update docs/release-running.md to describe the functionality of the intended release. The executable now uses the HTTP adapter and supports the current real service's add/remove routes. Queue/next routes and complete real-service acceptance remain pending; do not describe this snapshot as a complete jukebox release. Stable tags should follow successful CLI/service integration.
+The final release must start from the tested commit on `main`. The report,
+repository URL, and submitted release must all identify `v1.0.0`. Do not move or
+reuse the tag after publication.
 
 The maintainer chooses a new unused version, checks out the intended main commit, creates an annotated tag, and pushes only that tag. Pushing the tag is the publishing action; merging the workflow or running workflow_dispatch does not publish a release. This implementation work does not create or push any tag.
 
-Before closing #12, record the tag and commit, the successful Release workflow run, the release asset checksums, and a download/run check of the published JAR on a clean directory or separate machine. PR/local smoke checks alone are not a completed tag-triggered release acceptance run.
+Before submission, record the tag and commit, the successful Release workflow
+run, the release asset checksums, and the verified Linux and Windows jobs. The
+release workflow runs the packaged API and checks the same artefact outside the
+source checkout before publishing it.
 
 If a publication fails after creating a draft, inspect the draft and assets before retrying. The workflow does not overwrite an existing release or use --clobber. Review the draft manually rather than deleting published assets automatically.
 
@@ -44,4 +51,9 @@ SHA256SUMS covers the JAR and RUNNING.md. The verification script rejects missin
 
 The script tests also reject invalid versions, modified assets, and missing or duplicate checksum entries.
 
-`verify-release.ps1` invokes `verify-packaged-api.ps1` only after checksum and CLI checks pass. The API helper uses Java from PATH, reads the verified JAR from the temporary directory, bounds startup to 20 seconds and HTTP calls to 5 seconds, and does not retry state-changing requests. Its database path must be fresh. These checks cover the implemented request API; queue fairness, active-round restoration, full CLI integration, and an actual published release still require their separate acceptance evidence.
+`verify-release.ps1` invokes `verify-packaged-api.ps1` only after checksum and
+CLI checks pass. The API helper uses Java from PATH, reads the verified JAR from
+the temporary directory, bounds startup to 20 seconds and HTTP calls to 5
+seconds, and does not retry state-changing requests. Its database path must be
+fresh. Queue fairness and active-round restoration also have separate automated
+tests and packaged CLI acceptance evidence in `docs/acceptance.md`.

@@ -1,138 +1,107 @@
-# Demonstration runbook
+# Ten-minute demonstration plan
 
-Use this with the [acceptance record](acceptance.md). Record the demonstrated commit, commands, actual outputs, and any failures. Expected outputs below are instructions, not a record that the demonstration has passed.
-
-Preparation baseline: main commit `570138a`. It includes the request API, SQLite persistence, and standalone packaging. The HTTP CLI adapter in commit `a9a29a9` and CI report uploads in `90e0458` were prepared separately and require review/merge. Recheck the actual main branch before presenting.
+Use the `v1.0.0` executable JAR and the [acceptance record](acceptance.md).
+Run from a fresh temporary directory so the demonstration also proves that the
+release does not depend on a source checkout.
 
 ## Preparation
 
-Use Java 17 and PowerShell 7, with two terminal windows. Start in the repository root, not the nested untracked `dorm-jukebox-ca2/` directory.
-
 ```powershell
-git status --short --branch
-git rev-parse HEAD
 java -version
-.\gradlew.bat clean build shadowJar --console=plain
+Get-FileHash .\dorm-jukebox-1.0.0.jar -Algorithm SHA256
+Get-Content .\SHA256SUMS
 ```
 
-Stop if the build fails. Check that the selected commit contains the features you intend to show. Record the full commit and the build result in the acceptance record. Do not include database files or generated build reports in Git commits.
+Open three terminals:
 
-## 1. Start the current real service
+- terminal 1 for the service;
+- terminal 2 for CLI requests;
+- terminal 3 for the GitHub Actions run and release page.
 
-In terminal A, from the repository root:
+Use a fresh database owned by the demonstration process. Do not reuse a
+developer database.
+
+## 0:00-1:00 - problem and architecture
+
+Member A states the two requirements that shape the design: a resident must not
+be starved by a first-come queue, and restarting the service must not rewrite an
+active round. Show the architecture diagram in the final report.
+
+## 1:00-3:00 - API and persistence
+
+Start the service:
 
 ```powershell
-$jar = Join-Path (Get-Location).Path 'build/libs/dorm-jukebox-1.0-SNAPSHOT.jar'
-$demoDirectory = Join-Path ([IO.Path]::GetTempPath()) ('dorm-jukebox-demo-' + [guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $demoDirectory | Out-Null
 $env:PORT = '18080'
-$env:JUKEBOX_DB = Join-Path $demoDirectory 'jukebox.db'
-Write-Output "Demo database: $env:JUKEBOX_DB"
-java -cp "$jar" jukebox.http.SongRequestApiKt
+$env:JUKEBOX_DB = Join-Path ([IO.Path]::GetTempPath()) 'jukebox-demo.db'
+java -cp .\dorm-jukebox-1.0.0.jar jukebox.http.SongRequestApiKt
 ```
 
-Leave this terminal running. If port 18080 is occupied, choose another port and use the same port in terminal B. A new temporary database is created for each preparation; keep its path for the restart demonstration.
+Member A demonstrates:
 
-## 2. Create and cancel through the API
+1. Invalid blank input returns `400 VALIDATION_ERROR`.
+2. A valid request returns `201` with a service-generated ID and
+   `playedOrder: null`.
+3. Cancelling the request returns `204`.
+4. Repeating the cancellation returns `409 INVALID_STATE_TRANSITION`.
+5. Restarting the service on the same database preserves pending requests.
 
-In terminal B:
+The point to explain is ownership: the client cannot choose its ID, order, or
+state.
+
+## 3:00-5:30 - fair queue
+
+Member B creates:
+
+```text
+Lin L1, Lin L2, Lin L3, Zhou Z1, Zhou Z2
+```
+
+The expected first round is:
+
+```text
+L1 -> Z1 -> L2 -> Z2 -> L3
+```
+
+Explain the active-round snapshot. Start `L1`, add `Mei M1`, and show that `M1`
+waits for the next round. Restart the process and show that `Z1` still follows
+`L1`. Show the benchmark summary and state its limitations.
+
+## 5:30-8:00 - CLI
+
+Member C demonstrates:
 
 ```powershell
-$origin = 'http://127.0.0.1:18080'
-$body = @{ nickname = 'Lin'; songTitle = 'Sunny Day' } | ConvertTo-Json
-$created = Invoke-RestMethod -Method Post -Uri "$origin/api/requests" -ContentType 'application/json' -Body $body -TimeoutSec 5
-$created | Format-List id, nickname, songTitle, status
-
-$cancelled = Invoke-WebRequest -Method Delete -Uri "$origin/api/requests/$($created.id)" -TimeoutSec 5
-$cancelled.StatusCode
-
-$repeated = Invoke-WebRequest -Method Delete -Uri "$origin/api/requests/$($created.id)" -SkipHttpErrorCheck -TimeoutSec 5
-$repeated.StatusCode
-$repeated.Content
+$env:JUKEBOX_URL = 'http://127.0.0.1:18080'
+java -jar .\dorm-jukebox-1.0.0.jar --help
+java -jar .\dorm-jukebox-1.0.0.jar list
+java -jar .\dorm-jukebox-1.0.0.jar add Lin "Demo Song"
+java -jar .\dorm-jukebox-1.0.0.jar next
 ```
 
-Expected: create returns a service-generated ID and `PENDING` status; cancellation returns HTTP 204; repeated cancellation returns HTTP 409 with `INVALID_STATE_TRANSITION`. Keep the request ID and actual outputs as evidence.
+Show the actual exit code after a successful command, an unavailable service,
+an invalid command, and `QUEUE_EMPTY`. The CLI must not print a stack trace or
+map a domain error to false success.
 
-Show input validation separately:
+## 8:00-9:15 - pipeline and release
 
-```powershell
-$invalidBody = @{ nickname = ' '; songTitle = 'Sunny Day' } | ConvertTo-Json
-$invalid = Invoke-WebRequest -Method Post -Uri "$origin/api/requests" -ContentType 'application/json' -Body $invalidBody -SkipHttpErrorCheck -TimeoutSec 5
-$invalid.StatusCode
-$invalid.Content
-```
+Open PR #39 and contrast the red run containing the intentional failure with
+the green recovery run. Then open PR #46 as the real final change:
 
-Expected: HTTP 400 and `VALIDATION_ERROR`.
+- code and documentation commit;
+- green `quality-gate`;
+- peer review;
+- merge to `main`;
+- tag-triggered `v1.0.0` workflow;
+- Linux and Windows artefact verification;
+- published JAR, checksums, and generated notes.
 
-## 3. Restart without losing a pending request
+The distinction matters: PR #39 proves the gate can fail; PR #46 proves a real
+change moved through it and into the release.
 
-In terminal B, create a new request and keep its ID:
+## 9:15-10:00 - questions
 
-```powershell
-$body = @{ nickname = 'Zhou'; songTitle = 'Restart Song' } | ConvertTo-Json
-$persisted = Invoke-RestMethod -Method Post -Uri "$origin/api/requests" -ContentType 'application/json' -Body $body -TimeoutSec 5
-$persisted.id
-```
-
-In terminal A, press Ctrl+C. Restart in that same terminal without changing `JUKEBOX_DB` or recreating the preparation directory:
-
-```powershell
-java -cp "$jar" jukebox.http.SongRequestApiKt
-```
-
-Once it is listening again, in terminal B:
-
-```powershell
-$afterRestart = Invoke-WebRequest -Method Delete -Uri "$origin/api/requests/$($persisted.id)" -TimeoutSec 5
-$afterRestart.StatusCode
-```
-
-Expected: HTTP 204 for the original ID. This checks persistence across a service-process restart; it does not demonstrate restoration of an active rotation round.
-
-## 4. CLI demonstration after the HTTP adapter is merged
-
-Prerequisite: the selected commit wires `Main.kt` to `HttpCliService`. The baseline `570138a` still uses `UnavailableCliService`; on that baseline, use sections 1–3 and do not present valid CLI commands as working.
-
-Rebuild the selected merged commit, restart the service with that JAR, and in terminal B from the repository root:
-
-```powershell
-$env:JUKEBOX_URL = $origin
-java -jar .\build\libs\dorm-jukebox-1.0-SNAPSHOT.jar --help
-$LASTEXITCODE
-java -jar .\build\libs\dorm-jukebox-1.0-SNAPSHOT.jar add Lin 'CLI Demo Song'
-$LASTEXITCODE
-```
-
-Expected after adapter integration: help and add exit 0; add prints `Request ID: ...`. Copy that ID into a variable, then cancel it:
-
-```powershell
-$requestId = 'PASTE_THE_GENERATED_ID_HERE'
-java -jar .\build\libs\dorm-jukebox-1.0-SNAPSHOT.jar remove $requestId
-$LASTEXITCODE
-java -jar .\build\libs\dorm-jukebox-1.0-SNAPSHOT.jar remove $requestId
-$LASTEXITCODE
-```
-
-Expected: first cancellation exits 0; repeated cancellation exits 1 with `INVALID_STATE_TRANSITION` on stderr. An unknown command should exit 2 with usage information. To show service unavailability, stop terminal A and run a valid command; it should exit 1 within the bounded request timeout. Restart the service before continuing.
-
-## 5. Full queue demonstration when its routes are available
-
-These are planned scenarios. Do not mark them passed using mocked HTTP responses or the standalone ordering algorithm alone. Start each scenario with a fresh demo database and use the same real service/CLI build.
-
-| Scenario | Setup and expected observation |
-| --- | --- |
-| Fair order | Add Lin 1, Lin 2, Lin 3, Zhou 1, Zhou 2 in that order before starting playback. Next should start Lin 1, Zhou 1, Lin 2, Zhou 2, Lin 3. |
-| Read-only list | Repeated list calls leave the current song and upcoming order unchanged. |
-| Mid-round arrival | Add Lin 1, Lin 2, Zhou 1, Zhou 2. Start Lin 1, then add Mei 1. Next starts Zhou 1; the following round starts Lin 2, Zhou 2, Mei 1 in order. |
-| Cancellation | Add Lin 1 and Zhou 1, cancel Zhou 1 while pending, then advance. Only Lin 1 starts, and the cancelled request's historical state remains REMOVED. |
-| Active-round restart | Add two songs each for Lin and Zhou, start Lin 1, then restart on the same database. Current remains Lin 1; next starts Zhou 1, without replaying or skipping a turn. |
-| Last song finishes | With one song playing and nothing pending, call next. It returns 200 with completedRequest set and currentRequest = null, and the CLI exits 0. |
-| Empty queue | After the last song has finished, list exits 0 with an empty result. A further next call returns 409 QUEUE_EMPTY, reports the domain error on stderr, and exits 1. No state changes. |
-
-Use persistence test evidence for historical states that are not exposed by the public API.
-
-## 6. Delivery evidence
-
-Open the matching GitHub CI run and record its commit, checks, and results. If the report-upload change has been merged, download its `quality-reports-...` artifact and open the extracted HTML report.
-
-For release acceptance, record the actual tag-triggered workflow, published assets, checksums, and a download/run check outside the checkout. An untagged local build or PR artifact does not complete Issue #12. Follow [releasing.md](releasing.md) when a maintainer is ready to publish.
+Keep the report, API contract, benchmark summary, and acceptance record open.
+Likely questions concern why SQLite was chosen, how the active round is
+persisted atomically, why strict JSON rejects unknown fields, what coverage does
+not prove, and why the performance result is deliberately narrow.

@@ -4,17 +4,23 @@ A CA2 team project built around a Kotlin service, a command-line client, and an 
 
 ## Current status
 
-The project is in the requirements and API design phase. Fifteen initial tasks are tracked in GitHub Issues by owner, area, status, and milestone.
+The application and delivery pipeline are complete and versioned as `v1.0.0`.
+The final revision contains the REST service, SQLite persistence, fair queue,
+CLI client, automated tests, static analysis, coverage, performance evidence,
+and a tag-triggered release process.
 
 - [Project board](https://github.com/WaterCat9/projects/1)
 - [Progress overview](https://github.com/WaterCat9/dorm-jukebox-ca2/issues/17)
 - [Issue tracker](https://github.com/WaterCat9/dorm-jukebox-ca2/issues)
 - [Milestones](https://github.com/WaterCat9/dorm-jukebox-ca2/milestones)
-- [Draft API contract](docs/api-contract.md)
+- [API contract](docs/api-contract.md)
 - [Contributing workflow](CONTRIBUTING.md)
 - [Download CI reports](docs/ci-reports.md)
 - [Run a release](docs/release-running.md)
 - [Release workflow](docs/releasing.md)
+- [Project record](docs/project-log.md)
+- [Acceptance evidence](docs/acceptance.md)
+- [Final report source](docs/final-report.md)
 
 ## Team responsibilities
 
